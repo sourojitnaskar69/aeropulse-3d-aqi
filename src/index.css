@@ -1,0 +1,139 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-[#f2f7fa] text-slate-900 transition-colors duration-300 dark:bg-[#011726] dark:text-slate-100;
+    background-image:
+      radial-gradient(circle at 50% -10%, rgba(14, 165, 233, 0.12), transparent 45%),
+      radial-gradient(circle at 85% 95%, rgba(20, 184, 166, 0.08), transparent 40%);
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+
+  .dark body {
+    background-image:
+      radial-gradient(ellipse 80% 55% at 50% -8%, rgba(0, 128, 168, 0.25), transparent 62%),
+      linear-gradient(180deg, #010e1d 0%, #011726 52%, #010e19 100%);
+  }
+
+  /* Smart TV / keyboard / D-pad friendly focus visibility */
+  button:focus-visible,
+  input:focus-visible,
+  a:focus-visible {
+    @apply outline-none ring-2 ring-cyan-400 ring-offset-2 ring-offset-slate-950;
+  }
+}
+
+/* Hide scrollbars cleanly for horizontal carousels */
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  @apply rounded-full bg-slate-300/80 dark:bg-cyan-900/80;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-slate-400 dark:bg-cyan-700;
+}
+
+/* ===== 19 Animated Cartoon Scene Keyframes (GPU-composited) ===== */
+@keyframes mascotBob {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-6px) scale(1.015); }
+}
+@keyframes driftX {
+  0% { transform: translateX(-8%); }
+  50% { transform: translateX(12%); }
+  100% { transform: translateX(-8%); }
+}
+@keyframes windStreak {
+  0% { transform: translateX(0); opacity: 0; }
+  18% { opacity: 0.9; }
+  80% { opacity: 0.7; }
+  100% { transform: translateX(150vw); opacity: 0; }
+}
+@keyframes rainDrop {
+  0% { transform: translate(0, 0) rotate(12deg); opacity: 0; }
+  15% { opacity: 0.85; }
+  100% { transform: translate(-40px, 420px) rotate(12deg); opacity: 0.1; }
+}
+@keyframes petalFall {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 0; }
+  15% { opacity: 0.9; }
+  50% { transform: translate(28px, 190px) rotate(140deg); }
+  100% { transform: translate(-18px, 380px) rotate(280deg); opacity: 0; }
+}
+@keyframes sparklePulse {
+  0%, 100% { transform: scale(0.7); opacity: 0.25; }
+  50% { transform: scale(1.35); opacity: 1; }
+}
+@keyframes fogBand {
+  0%, 100% { transform: translateX(-6%); opacity: 0.55; }
+  50% { transform: translateX(6%); opacity: 0.9; }
+}
+@keyframes pulseRing {
+  0% { transform: translate(-50%, -50%) scale(0.7); opacity: 0.75; }
+  100% { transform: translate(-50%, -50%) scale(2.1); opacity: 0; }
+}
+@keyframes floatMote {
+  0%, 100% { transform: translate(0, 0); opacity: 0.35; }
+  50% { transform: translate(14px, -18px); opacity: 0.9; }
+}
+@keyframes riseSmoke {
+  0% { transform: translateY(0) scale(0.7); opacity: 0; }
+  25% { opacity: 0.75; }
+  100% { transform: translateY(-280px) translateX(22px) scale(1.6); opacity: 0; }
+}
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.scene-mascot-bob { animation: mascotBob 4.2s ease-in-out infinite; }
+.scene-drift-x { animation: driftX 12s ease-in-out infinite; }
+.scene-wind-streak { animation: windStreak 4s linear infinite; }
+.scene-raindrop { animation: rainDrop 1s linear infinite; }
+.scene-petal { animation: petalFall 5.5s ease-in-out infinite; }
+.scene-sparkle { animation: sparklePulse 2.8s ease-in-out infinite; }
+.scene-fog-band { animation: fogBand 10s ease-in-out infinite; }
+.scene-pulse-ring { animation: pulseRing 3s ease-out infinite; }
+.scene-float-mote { animation: floatMote 4.6s ease-in-out infinite; }
+.scene-rise-smoke { animation: riseSmoke 4.5s ease-out infinite; }
+.scene-spin-slow { animation: spinSlow 42s linear infinite; }
+.scene-sun-orb { position: absolute; animation: sparklePulse 5s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-mascot-bob,
+  .scene-drift-x,
+  .scene-wind-streak,
+  .scene-raindrop,
+  .scene-petal,
+  .scene-sparkle,
+  .scene-fog-band,
+  .scene-pulse-ring,
+  .scene-float-mote,
+  .scene-rise-smoke,
+  .scene-spin-slow,
+  .scene-sun-orb {
+    animation: none;
+  }
+}
