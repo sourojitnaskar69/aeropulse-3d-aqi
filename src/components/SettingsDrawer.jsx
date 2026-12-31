@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Moon, RotateCcw, SlidersHorizontal, Sun, X } from 'lucide-react';
 
 export default function SettingsDrawer({
@@ -13,14 +13,43 @@ export default function SettingsDrawer({
   darkMode,
   onToggleTheme,
   onResetPinned,
+  onClearLocation,
 }) {
+  const drawerRef = useRef(null);
+
   useEffect(() => {
     if (!open) return undefined;
+    const prevFocus = document.activeElement;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusable = drawerRef.current?.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (!focusable || focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    drawerRef.current?.querySelector('button')?.focus();
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKey);
+      if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus();
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -34,6 +63,7 @@ export default function SettingsDrawer({
       aria-label="Application settings"
     >
       <div
+        ref={drawerRef}
         className="flex h-full w-full max-w-sm flex-col justify-between border-l border-slate-200 bg-white/95 p-6 shadow-2xl dark:border-cyan-500/20 dark:bg-[#041524]/95"
         onClick={(e) => e.stopPropagation()}
       >
@@ -76,6 +106,7 @@ export default function SettingsDrawer({
                     <button
                       key={opt.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => onStandardChange(opt.id)}
                       className={`rounded-2xl border p-3 text-left transition ${
                         active
@@ -106,6 +137,7 @@ export default function SettingsDrawer({
                     <button
                       key={opt.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => onDisplayModeChange(opt.id)}
                       className={`rounded-2xl border p-3 text-left transition ${
                         active
@@ -136,6 +168,7 @@ export default function SettingsDrawer({
                     <button
                       key={u.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => onTempUnitChange(u.id)}
                       className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
                         active
@@ -176,7 +209,7 @@ export default function SettingsDrawer({
           </div>
         </div>
 
-        <div className="border-t border-slate-200/80 pt-4 dark:border-cyan-500/15">
+        <div className="space-y-2 border-t border-slate-200/80 pt-4 dark:border-cyan-500/15">
           <button
             type="button"
             onClick={onResetPinned}
@@ -185,6 +218,18 @@ export default function SettingsDrawer({
             <RotateCcw className="h-3.5 w-3.5" />
             Reset pinned cities to default
           </button>
+          {onClearLocation && (
+            <button
+              type="button"
+              onClick={onClearLocation}
+              className="flex w-full items-center justify-center rounded-xl px-3 py-1.5 text-[11px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-cyan-200/60 dark:hover:bg-cyan-500/10 dark:hover:text-white"
+            >
+              Clear saved location
+            </button>
+          )}
+          <p className="text-center text-[10px] text-slate-400 dark:text-cyan-200/45">
+            Coordinates stay on your device (sent to Open-Meteo / BigDataCloud for readings). Asking AI sends your question plus the active city&apos;s readings to our server proxy.
+          </p>
         </div>
       </div>
     </div>

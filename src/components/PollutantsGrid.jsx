@@ -3,12 +3,16 @@ import { POLLUTANTS } from '../data/pollutants.js';
 import { getCategory } from '../utils/aqi.js';
 import { formatPollutantValue } from '../utils/weather.js';
 
-function MiniSparkline({ values, color }) {
+function MiniSparkline({ values, color, label }) {
   const valid = values.filter((v) => v !== null && v !== undefined && !Number.isNaN(Number(v)));
   if (valid.length < 2) return null;
   const min = Math.min(...valid);
   const max = Math.max(...valid);
   const span = max - min || 1;
+  const first = Number(valid[0]);
+  const last = Number(valid[valid.length - 1]);
+  const delta = last - first;
+  const trendWord = Math.abs(delta) <= span * 0.12 ? 'steady' : delta > 0 ? 'rising' : 'falling';
   const w = 80;
   const h = 24;
 
@@ -21,7 +25,12 @@ function MiniSparkline({ values, color }) {
     .join(' ');
 
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="h-6 w-[80px] shrink-0 overflow-visible" aria-hidden="true">
+    <svg
+      viewBox={`0 0 ${w} ${h}`}
+      className="h-6 w-[80px] shrink-0 overflow-visible"
+      role="img"
+      aria-label={`${label} 24-hour trend ${trendWord}, from ${first.toFixed(1)} to ${last.toFixed(1)}`}
+    >
       <polyline
         fill="none"
         stroke={color}
@@ -129,7 +138,14 @@ export default function PollutantsGrid({
                       <ArrowUpRight className="h-3 w-3" />
                     </span>
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-cyan-950/80">
+                  <div
+                    role="progressbar"
+                    aria-label={`${p.name} compared to ${standard === 'in' ? 'CPCB' : 'EPA'} limit`}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={barPct}
+                    className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-cyan-950/80"
+                  >
                     <div
                       className="h-full rounded-full transition-all duration-500"
                       style={{
@@ -140,7 +156,7 @@ export default function PollutantsGrid({
                   </div>
                 </div>
 
-                <MiniSparkline values={sparkValues} color={subCat?.color || p.color} />
+                <MiniSparkline values={sparkValues} color={subCat?.color || p.color} label={p.name} />
               </div>
             </button>
           );

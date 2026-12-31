@@ -217,7 +217,7 @@ export function selectAnimatedScene({ aqiValue, standard = 'us', weather, curren
   const ozone = current?.ozone ?? 0;
   const no2 = current?.nitrogen_dioxide ?? 0;
   const uv = current?.uv_index ?? 0;
-  const isCoastal = ['mumbai', 'chennai', 'kochi', 'sydney', 'singapore'].includes(city?.landmark);
+  const isCoastal = ['kolkata', 'mumbai', 'chennai', 'kochi', 'sydney', 'singapore', 'newyork'].includes(city?.landmark);
 
   const pick = (id) => ANIMATED_SCENES.find((s) => s.id === id) || ANIMATED_SCENES[0];
 

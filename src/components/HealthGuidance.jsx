@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Baby, HeartPulse, PersonStanding, Users } from 'lucide-react';
 import { getCategory, getHealthGuidanceByGroup } from '../utils/aqi.js';
 
+const STORAGE_KEY = 'aeropulse_health_group';
 const GROUPS = [
   { id: 'general', label: 'General Public', icon: Users },
   { id: 'children', label: 'Children', icon: Baby },
@@ -10,7 +11,21 @@ const GROUPS = [
 ];
 
 export default function HealthGuidance({ aqiValue, standard }) {
-  const [selected, setSelected] = useState('general');
+  const [selected, setSelected] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      return GROUPS.some((g) => g.id === saved) ? saved : 'general';
+    } catch {
+      return 'general';
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, selected);
+    } catch {
+      // ignore storage errors
+    }
+  }, [selected]);
   const guidance = getHealthGuidanceByGroup(aqiValue, standard);
   const category = getCategory(aqiValue, standard);
   const activeGroup = GROUPS.find((g) => g.id === selected) || GROUPS[0];
@@ -32,14 +47,30 @@ export default function HealthGuidance({ aqiValue, standard }) {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div
+          role="tablist"
+          aria-label="Health guidance group"
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            e.preventDefault();
+            const cur = GROUPS.findIndex((g) => g.id === selected);
+            const next = GROUPS[(cur + (e.key === 'ArrowRight' ? 1 : -1) + GROUPS.length) % GROUPS.length];
+            setSelected(next.id);
+            const btn = e.currentTarget.querySelector(`[data-group="${next.id}"]`);
+            if (btn) btn.focus();
+          }}
+          className="flex flex-wrap gap-1.5"
+        >
           {GROUPS.map((g) => {
             const Icon = g.icon;
             const active = selected === g.id;
             return (
               <button
                 key={g.id}
+                data-group={g.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => setSelected(g.id)}
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
                   active
@@ -56,6 +87,7 @@ export default function HealthGuidance({ aqiValue, standard }) {
       </div>
 
       <div
+        aria-live="polite"
         className={`mt-4 flex items-start gap-4 rounded-2xl border p-4 sm:p-5 ${category.accentBg} ${category.accentBorder}`}
       >
         <div

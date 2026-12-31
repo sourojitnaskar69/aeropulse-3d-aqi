@@ -80,10 +80,13 @@ export default function CulturalSkyline({ landmark = 'global', className = '' })
     ),
     tokyo: (
       <>
-        {/* Mt. Fuji + Tokyo Skytree / pagoda */}
-        <path d="M20 110 L145 36 L195 36 L320 110 Z" fill="currentColor" opacity="0.7" />
-        <path d="M368 110 L376 62 L386 12 L396 62 L404 110 Z" fill="currentColor" />
-        <path d="M292 110 L292 64 L320 64 L320 110 Z M282 70 L330 70 L324 58 L288 58 Z" fill="currentColor" />
+        {/* Mt. Fuji (left) + Pagoda (center) + Tokyo Skytree (right) */}
+        <path d="M12 110 L118 40 L166 40 L272 110 Z" fill="currentColor" opacity="0.65" />
+        <path d="M118 40 L132 54 L142 48 L152 54 L166 40 Z" fill="#fff" fillOpacity="0.22" />
+        <rect x="292" y="66" width="26" height="44" fill="currentColor" />
+        <path d="M280 72 L330 72 L322 60 L288 60 Z M286 58 L324 58 L316 48 L294 48 Z M303 38 L307 38 L307 48 L303 48 Z" fill="currentColor" />
+        <path d="M398 110 L405 64 L413 10 L421 64 L428 110 Z" fill="currentColor" />
+        <rect x="403" y="42" width="20" height="5" fill="currentColor" />
       </>
     ),
     london: (
@@ -91,7 +94,7 @@ export default function CulturalSkyline({ landmark = 'global', className = '' })
         {/* Big Ben + London Eye */}
         <rect x="85" y="42" width="32" height="68" fill="currentColor" />
         <path d="M85 42 L101 12 L117 42 Z" fill="currentColor" />
-        <circle cx="101" cy="58" r="8" fill="#000" fillOpacity="0.28" />
+        <circle cx="101" cy="58" r="8" fill="#ffffff" fillOpacity="0.24" />
         <circle cx="245" cy="74" r="34" fill="none" stroke="currentColor" strokeWidth="4" />
         <path d="M218 110 L245 74 L272 110" fill="none" stroke="currentColor" strokeWidth="3.5" />
         <rect x="330" y="64" width="44" height="46" fill="currentColor" />
@@ -100,13 +103,14 @@ export default function CulturalSkyline({ landmark = 'global', className = '' })
     ),
     newyork: (
       <>
-        {/* Manhattan skyline + spire */}
-        <rect x="30" y="72" width="34" height="38" fill="currentColor" />
-        <rect x="74" y="48" width="42" height="62" fill="currentColor" />
-        <path d="M132 110 L132 42 L152 42 L152 24 L158 24 L158 10 L162 10 L162 24 L168 24 L168 42 L188 42 L188 110 Z" fill="currentColor" />
-        <rect x="208" y="60" width="48" height="50" fill="currentColor" />
-        <rect x="272" y="36" width="38" height="74" fill="currentColor" />
-        <rect x="326" y="68" width="52" height="42" fill="currentColor" />
+        {/* Statue of Liberty silhouette + Manhattan skyline + Empire State spire */}
+        <path d="M34 110 L38 78 L54 78 L58 110 Z M42 78 L42 54 L50 54 L50 78 Z M40 58 L33 42 L36 41 L43 55 Z M41 53 L46 47 L51 53 Z" fill="currentColor" opacity="0.88" />
+        <circle cx="33" cy="39" r="3" fill="currentColor" opacity="0.95" />
+        <rect x="82" y="54" width="38" height="56" fill="currentColor" />
+        <path d="M138 110 L138 42 L156 42 L156 24 L162 24 L162 10 L166 10 L166 24 L172 24 L172 42 L192 42 L192 110 Z" fill="currentColor" />
+        <rect x="212" y="60" width="46" height="50" fill="currentColor" />
+        <rect x="274" y="36" width="38" height="74" fill="currentColor" />
+        <rect x="328" y="68" width="50" height="42" fill="currentColor" />
         <path d="M402 110 L408 54 L436 54 L442 110 Z" fill="currentColor" opacity="0.8" />
       </>
     ),
@@ -122,12 +126,13 @@ export default function CulturalSkyline({ landmark = 'global', className = '' })
     ),
     dubai: (
       <>
-        {/* Burj Khalifa needle + skyline */}
-        <path d="M225 110 L236 10 L247 110 Z" fill="currentColor" />
-        <rect x="196" y="78" width="24" height="32" fill="currentColor" />
-        <rect x="256" y="66" width="26" height="44" fill="currentColor" />
-        <path d="M310 110 C310 72 345 58 345 58 L345 110 Z" fill="currentColor" opacity="0.8" />
+        {/* Burj Khalifa stepped setbacks + Burj Al Arab sail + coastal palms */}
+        <path d="M214 110 L214 88 L222 88 L222 68 L228 68 L228 50 L232 50 L232 34 L235 34 L236 8 L237 34 L240 34 L240 50 L244 50 L244 68 L250 68 L250 88 L258 88 L258 110 Z" fill="currentColor" />
+        <rect x="176" y="78" width="24" height="32" fill="currentColor" opacity="0.85" />
+        <rect x="272" y="66" width="26" height="44" fill="currentColor" opacity="0.85" />
+        <path d="M326 110 C326 70 364 56 364 56 L364 110 Z" fill="currentColor" opacity="0.8" />
         <rect x="92" y="68" width="38" height="42" fill="currentColor" opacity="0.75" />
+        <path d="M418 110 Q424 80 434 62 M434 62 Q416 58 406 68 M434 62 Q448 54 462 64 M434 62 Q438 46 426 42" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
       </>
     ),
     sydney: (

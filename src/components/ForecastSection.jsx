@@ -140,7 +140,7 @@ export default function ForecastSection({
             <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300">
               <Sparkles className="h-3.5 w-3.5 shrink-0" />
               <span>
-                Best window: <strong>{cleanestWindow.startLabel}–{cleanestWindow.endLabel}</strong> (AQI ~{cleanestWindow.avg})
+                Best 3-hr window: <strong>{cleanestWindow.startLabel}–{cleanestWindow.endLabel}</strong> (AQI ~{cleanestWindow.avg})
               </span>
             </div>
           )}
@@ -195,7 +195,7 @@ export default function ForecastSection({
               </button>
             );
           })}
-          <span className="ml-auto text-[11px] text-slate-400">Concentrations in µg/m³</span>
+          <span className="ml-auto text-[11px] text-slate-400">µg/m³ (CO omitted for scale)</span>
         </div>
       )}
 
@@ -232,7 +232,7 @@ export default function ForecastSection({
                 ]}
               />
               <ReferenceLine
-                y={standard === 'in' ? 100 : 100}
+                y={100}
                 stroke="#eab308"
                 strokeDasharray="4 4"
                 label={{

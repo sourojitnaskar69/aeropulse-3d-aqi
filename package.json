@@ -1,7 +1,7 @@
 {
   "name": "aeropulse-3d-aqi",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Real-time 3D relief Earth Air Pollution & AQI Monitoring Dashboard supporting US EPA (2024) and Indian CPCB NAQI standards with guarded Gemini AI safety advisor",
   "type": "module",
   "license": "MIT",

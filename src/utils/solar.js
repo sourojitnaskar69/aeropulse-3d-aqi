@@ -8,9 +8,9 @@ export function getSubsolarPoint(date = new Date()) {
   const rad = Math.PI / 180;
   const startOfYear = Date.UTC(date.getUTCFullYear(), 0, 0);
   const diff = date.getTime() - startOfYear;
-  const dayOfYear = diff / 86400000;
+  const dayOfYear = Math.floor(diff / 86400000);
 
-  // Approximate fractional year in radians
+  // Fractional year in radians (Spencer 1971) — uses integer dayOfYear + exact UTC hour
   const gamma =
     ((2 * Math.PI) / 365) *
     (dayOfYear - 1 + (date.getUTCHours() - 12 + date.getUTCMinutes() / 60) / 24);

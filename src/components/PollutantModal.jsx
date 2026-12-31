@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   Area,
   AreaChart,
@@ -22,16 +22,40 @@ export default function PollutantModal({
   darkMode,
   onClose,
 }) {
+  const modalRef = useRef(null);
+
   useEffect(() => {
     if (!pollutant) return undefined;
+    const prevFocus = document.activeElement;
+    const prevOverflow = document.body.style.overflow;
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusable = modalRef.current?.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (!focusable || focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', onKey);
+    modalRef.current?.querySelector('button')?.focus();
     return () => {
-      document.body.style.overflow = '';
+      document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKey);
+      if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus();
     };
   }, [pollutant, onClose]);
 
@@ -60,6 +84,7 @@ export default function PollutantModal({
       aria-labelledby="pollutant-modal-title"
     >
       <div
+        ref={modalRef}
         className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200/90 bg-white p-6 shadow-2xl dark:border-cyan-500/25 dark:bg-[#051a2a] sm:p-7"
         onClick={(e) => e.stopPropagation()}
       >

@@ -294,12 +294,21 @@ export function resolveLocalVibe(city) {
       accent: '#c084fc',
     };
   }
-  if (cc === 'AE' || country.includes('emirates') || country.includes('saudi')) {
+  if (cc === 'AE' || country.includes('emirates')) {
     return {
       landmark: 'dubai',
       vibe: 'Arabian Gulf • Desert Air',
       cultureTag: 'Desert Spire Skyline',
       flag: '🇦🇪',
+      accent: '#fbbf24',
+    };
+  }
+  if (cc === 'SA' || country.includes('saudi')) {
+    return {
+      landmark: 'global',
+      vibe: 'Arabian Peninsula • Desert Air',
+      cultureTag: 'Desert Horizon',
+      flag: '🇸🇦',
       accent: '#fbbf24',
     };
   }

@@ -46,8 +46,8 @@ export default function AnimatedSceneOverlay({ effect = 'sunrise', compact = fal
                 width: `${28 + (i % 3) * 18}%`,
                 top: `${18 + i * 15}%`,
                 left: `-30%`,
-                animationDelay: `${i * 0.65}s`,
-                animationDuration: `${4.2 + (i % 2) * 1.4}s`,
+                animationDelay: `${-i * 0.5}s`,
+                animationDuration: `${i % 2 === 0 ? 4 : 8}s`,
               }}
             />
           ))}
@@ -64,8 +64,8 @@ export default function AnimatedSceneOverlay({ effect = 'sunrise', compact = fal
               style={{
                 left: `${(i * 19) % 98}%`,
                 top: `-10%`,
-                animationDelay: `${(i * 0.45) % 4}s`,
-                animationDuration: `${5 + (i % 3)}s`,
+                animationDelay: `${-((i * 0.5) % 8)}s`,
+                animationDuration: `${i % 2 === 0 ? 4 : 8}s`,
               }}
             />
           ))}
@@ -105,8 +105,8 @@ export default function AnimatedSceneOverlay({ effect = 'sunrise', compact = fal
                 height: `${14 + (i % 3) * 10}px`,
                 left: `${(i * 11 + 3) % 100}%`,
                 top: '-18%',
-                animationDelay: `${(i * 0.14) % 1.8}s`,
-                animationDuration: `${0.9 + (i % 4) * 0.18}s`,
+                animationDelay: `${-((i * 0.1) % 1)}s`,
+                animationDuration: `${i % 2 === 0 ? 1 : 2}s`,
               }}
             />
           ))}
@@ -145,8 +145,8 @@ export default function AnimatedSceneOverlay({ effect = 'sunrise', compact = fal
               }`}
               style={{
                 bottom: `${i * 22}%`,
-                animationDuration: `${9 + i * 3}s`,
-                animationDelay: `${i * -2.2}s`,
+                animationDuration: `${i === 0 ? 8 : 16}s`,
+                animationDelay: `${i * -2}s`,
               }}
             />
           ))}
@@ -167,7 +167,8 @@ export default function AnimatedSceneOverlay({ effect = 'sunrise', compact = fal
                 height: `${compact ? 26 : 56 + (i % 2) * 20}px`,
                 top: `${8 + i * 19}%`,
                 left: `${-15 + i * 24}%`,
-                animationDuration: `${11 + i * 3.5}s`,
+                animationDuration: `${i % 2 === 0 ? 8 : 16}s`,
+                animationDelay: `${-i * 2}s`,
               }}
             />
           ))}
@@ -213,8 +214,8 @@ export default function AnimatedSceneOverlay({ effect = 'sunrise', compact = fal
               style={{
                 left: `${(i * 15 + 4) % 94}%`,
                 bottom: '-8%',
-                animationDelay: `${(i * 0.35) % 4}s`,
-                animationDuration: `${4.5 + (i % 3)}s`,
+                animationDelay: `${-((i * 0.5) % 4)}s`,
+                animationDuration: `${i % 2 === 0 ? 4 : 8}s`,
               }}
             />
           ))}
@@ -233,8 +234,8 @@ export default function AnimatedSceneOverlay({ effect = 'sunrise', compact = fal
                 height: `${2 + (i % 2)}px`,
                 top: `${(i * 9 + 6) % 90}%`,
                 left: '-20%',
-                animationDuration: `${2.2 + (i % 3) * 0.9}s`,
-                animationDelay: `${(i * 0.2) % 2.4}s`,
+                animationDuration: `${i % 2 === 0 ? 2 : 4}s`,
+                animationDelay: `${-((i * 0.25) % 2)}s`,
               }}
             />
           ))}
@@ -281,8 +282,8 @@ export default function AnimatedSceneOverlay({ effect = 'sunrise', compact = fal
               style={{
                 left: `${(i * 16 + 5) % 96}%`,
                 bottom: '-6%',
-                animationDelay: `${(i * 0.3) % 3.5}s`,
-                animationDuration: `${3.6 + (i % 3)}s`,
+                animationDelay: `${-((i * 0.5) % 4)}s`,
+                animationDuration: `4s`,
               }}
             />
           ))}

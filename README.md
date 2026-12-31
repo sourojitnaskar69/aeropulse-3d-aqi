@@ -4,6 +4,8 @@ An interactive, all-device responsive Air Pollution & AQI web platform combining
 
 Built with **React 18**, **Vite 6**, **Tailwind CSS 3**, **Three.js (WebGL/GLSL)**, and **Recharts**.
 
+> **Built with AI — Engineering Confession:** *"As an AI master, I built this entire project by directing AI end-to-end — setting the visual vision, strict security & token guardrails, and ≥80% multi-device UX bar while AI wrote, audited, debugged, and refined the code."* See [`docs/AI_WORKFLOW.md`](docs/AI_WORKFLOW.md) for the distilled prompt patterns and tips (without raw prompts) and [`CHANGELOG.md`](CHANGELOG.md) for the honest **failures → fixes** evolution.
+
 ---
 
 ## Key Features
@@ -34,6 +36,9 @@ Built with **React 18**, **Vite 6**, **Tailwind CSS 3**, **Three.js (WebGL/GLSL)
 
 | Guide | What It Covers |
 | --- | --- |
+| [CHANGELOG.md](CHANGELOG.md) | Honest version-by-version history (`v0.1.0` → `v2.0.0`) showing real failures & fixes |
+| [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md) | Built-with-AI confession, CV-ready engineering workflow & crisp prompt patterns (no raw prompts) |
+| [docs/UX_TESTING_REPORT.md](docs/UX_TESTING_REPORT.md) | 10-panel / 50-mindset real-human UX audit (Round 1 baseline → fixes → Round 2 verification) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System diagram, file map, dual AQI formulas, GLSL shaders, 3D math algorithms, 19 scenes & state keys |
 | [docs/API.md](docs/API.md) | `POST /api/ask` contract, guardrail rules, rate limiting, Gemini fallback order & Open-Meteo endpoints |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, secret handling, encryption reality, CSP/headers, prompt-injection defense & key rotation |
@@ -121,7 +126,7 @@ This project ships ready for secure serverless hosting so `GEMINI_API_KEY` stays
 │   ├── components/                # EarthGlobe, AqiFlashCard, AskAiBar, ImportantPlacesStrip, charts...
 │   ├── data/                      # pollutants, fallbackData, localVibes, animatedScenes, globePlaces
 │   ├── services/airQualityApi.js  # Open-Meteo AQ/Weather/Geocoding + BigDataCloud reverse geocoding
-│   └── utils/                     # aqi.js, solar.js, globeMath.js, weather.js
+│   └── utils/                     # aqi.js, solar.js, globeMath.js, weather.js, useGamepadNav.js
 ├── tests/                         # Node native test suites (aqi, globeMath, askGuard)
 ├── docs/                          # ARCHITECTURE.md, API.md, SECURITY.md
 ├── index.html                     # Root HTML template with SVG data-URI favicon

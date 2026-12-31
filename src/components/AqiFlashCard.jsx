@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   Bookmark,
@@ -51,6 +51,10 @@ export default function AqiFlashCard({
   // null = auto-select best scene for live conditions; number = user previewing any of the 19 scenes!
   const [manualSceneIdx, setManualSceneIdx] = useState(null);
 
+  useEffect(() => {
+    setManualSceneIdx(null);
+  }, [city?.id]);
+
   const vibe = useMemo(() => resolveLocalVibe(city), [city]);
   const level = getSeverityLevel(aqiResult.value, standard);
   const accentColor = level === 5 ? getLevelColor(5) : aqiResult.category.color;
@@ -87,7 +91,17 @@ export default function AqiFlashCard({
   return (
     <section className="relative z-20 mx-auto -mt-16 w-full max-w-[1160px] px-3 sm:-mt-24 sm:px-6 lg:-mt-28">
       {/* aqi.in-style Folder Tabs protruding cleanly over the bottom edge of the 3D Earth */}
-      <div className="flex items-end gap-1.5 pl-4 sm:pl-6">
+      <div
+        role="tablist"
+        aria-label="Primary reading view"
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            setActiveTab((prev) => (prev === 'aqi' ? 'weather' : 'aqi'));
+          }
+        }}
+        className="flex items-end gap-1.5 pl-4 sm:pl-6"
+      >
         {[
           { id: 'aqi', label: 'AQI', icon: Wind },
           { id: 'weather', label: 'Weather', icon: CloudSun },
@@ -98,8 +112,10 @@ export default function AqiFlashCard({
             <button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-2 rounded-t-2xl px-5 py-2.5 text-sm font-extrabold transition sm:text-[15px] ${
+              className={`inline-flex min-h-[42px] items-center gap-2 rounded-t-2xl px-5 py-2.5 text-sm font-extrabold transition sm:text-[15px] ${
                 active
                   ? 'border-t-[3px] border-cyan-400 bg-[#15202b] text-white shadow-lg dark:bg-[#0d1c2b]'
                   : 'bg-slate-800/70 text-slate-300 backdrop-blur-md hover:bg-slate-800/90 hover:text-white'
@@ -113,7 +129,9 @@ export default function AqiFlashCard({
 
         {/* Local cultural vibe pill tucked neatly beside folder tabs on tablet/desktop */}
         <div className="ml-auto hidden items-center gap-2 rounded-t-2xl border border-b-0 border-white/15 bg-slate-950/65 px-3.5 py-2 text-xs font-semibold text-cyan-100 backdrop-blur-md md:inline-flex">
-          <span className="text-sm leading-none">{vibe.flag}</span>
+          <span className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-cyan-200">
+            {city.countryCode || vibe.countryCode || 'GL'}
+          </span>
           <span className="truncate">{vibe.vibe}</span>
         </div>
       </div>
@@ -127,7 +145,9 @@ export default function AqiFlashCard({
               Air Quality
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-bold text-cyan-300 sm:text-base">
-              <span>{vibe.flag}</span>
+              <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-cyan-200">
+                {city.countryCode || vibe.countryCode || 'GL'}
+              </span>
               <span>
                 {[city.name, city.region, city.country].filter(Boolean).join(', ')}
               </span>
@@ -157,7 +177,7 @@ export default function AqiFlashCard({
               onClick={onTogglePin}
               aria-label={isPinned ? 'Unpin city' : 'Pin city'}
               title={isPinned ? 'Pinned to favorites' : 'Pin to favorites'}
-              className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
+              className={`flex h-10 w-10 items-center justify-center rounded-full border transition ${
                 isPinned
                   ? 'border-cyan-400 bg-cyan-500/20 text-cyan-300'
                   : 'border-white/20 bg-white/5 text-slate-200 hover:bg-white/15'
@@ -168,9 +188,9 @@ export default function AqiFlashCard({
             <button
               type="button"
               onClick={onShare}
-              aria-label="Share current city AQI"
-              title="Copy link to this location"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-white/5 text-slate-200 transition hover:bg-white/15"
+              aria-label="Share current city AQI link"
+              title="Copy direct link to this city's AQI"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-white/5 text-slate-200 transition hover:bg-white/15"
             >
               <Share2 className="h-4 w-4" />
             </button>
@@ -180,7 +200,7 @@ export default function AqiFlashCard({
               disabled={refreshing}
               aria-label="Refresh live data"
               title="Refresh live data"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-white/5 text-slate-200 transition hover:bg-white/15 disabled:opacity-60"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-white/5 text-slate-200 transition hover:bg-white/15 disabled:opacity-60"
             >
               <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
             </button>
@@ -192,16 +212,16 @@ export default function AqiFlashCard({
           className="relative overflow-hidden px-5 pb-6 pt-6 transition-all duration-700 sm:px-8 sm:pb-8 sm:pt-7"
           style={{ background: activeScene.gradient }}
         >
-          {/* Layer 1: Dark readability vignette on top */}
+          {/* Layer 1: Luminous contrast scrim preserving vibrant scene sky washes */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0b1623]/75 via-[#0b1623]/25 to-[#0b1623]/65"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0b1623]/55 via-[#0b1623]/15 to-[#0b1623]/55"
           />
 
-          {/* Layer 2: Cultural Landmark Skyline Silhouette anchored at bottom */}
+          {/* Layer 2: Feathered Cultural Landmark Skyline Silhouette anchored at bottom */}
           <CulturalSkyline
             landmark={vibe.landmark}
-            className="absolute bottom-0 left-0 h-28 w-full text-black/25 sm:h-36 lg:w-3/5"
+            className="absolute bottom-0 left-0 h-28 w-full text-black/25 [mask-image:linear-gradient(to_right,black_55%,transparent)] sm:h-36 lg:w-4/5"
           />
 
           {/* Layer 3: One of 19 Unique Animated CSS/SVG Situation Scenes */}
@@ -219,16 +239,16 @@ export default function AqiFlashCard({
               <span className="text-cyan-200">{stdConfig.shortLabel}</span>
             </div>
 
-            <div className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/35 p-1 text-[11px] font-semibold text-white backdrop-blur-md">
+            <div className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/40 p-1 text-[11px] font-semibold text-white backdrop-blur-md">
               <button
                 type="button"
                 onClick={prevScene}
                 aria-label="Previous animated scene"
-                className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-white/20"
+                className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/20"
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <ChevronLeft className="h-4 w-4" />
               </button>
-              <span className="px-2 font-mono text-[10px] font-bold">
+              <span className="px-2 font-mono text-[11px] font-bold">
                 <Sparkles className="mr-1 inline h-3 w-3 text-yellow-300" />
                 {activeScene.name} ({activeSceneIndex + 1}/{ANIMATED_SCENES.length})
               </span>
@@ -236,9 +256,9 @@ export default function AqiFlashCard({
                 type="button"
                 onClick={nextScene}
                 aria-label="Next animated scene"
-                className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-white/20"
+                className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/20"
               >
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="h-4 w-4" />
               </button>
               {manualSceneIdx !== null && (
                 <button
@@ -253,9 +273,9 @@ export default function AqiFlashCard({
           </div>
 
           {activeTab === 'aqi' ? (
-            <div className="relative z-10 grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
+            <div className="relative z-10 grid grid-cols-1 items-center gap-6 md:grid-cols-12">
               {/* Left Block: Score, Status Badge, PM2.5/PM10, 6-Segment Scale Bar */}
-              <div className="flex flex-col gap-3 lg:col-span-5">
+              <div className="flex flex-col gap-3 md:col-span-12 lg:col-span-5">
                 <div className="flex flex-wrap items-center gap-4">
                   <div className="leading-none">
                     <div
@@ -270,10 +290,10 @@ export default function AqiFlashCard({
                   </div>
 
                   <div className="flex flex-col items-start">
-                    <span className="text-xs font-semibold text-white/80">Air Quality is</span>
+                    <span className="text-xs font-semibold text-white/85">Air Quality is</span>
                     <span
-                      className="mt-1 inline-flex items-center rounded-2xl border border-white/25 bg-black/30 px-4 py-2 text-lg font-extrabold backdrop-blur-md sm:text-xl"
-                      style={{ color: activeScene.accent }}
+                      className="mt-1 inline-flex items-center rounded-2xl border border-white/25 border-l-4 bg-black/45 px-4 py-2 text-lg font-extrabold text-white backdrop-blur-md sm:text-xl"
+                      style={{ borderLeftColor: activeScene.accent }}
                     >
                       {aqiResult.category.label}
                     </span>
@@ -301,7 +321,7 @@ export default function AqiFlashCard({
 
                 {/* aqi.in-style 6-Segment Scale Bar with proportional labels & glowing marker dot */}
                 <div className="mt-2 max-w-md">
-                  <div className="mb-1 flex w-full text-[9px] font-bold text-white/85 sm:text-[10px]">
+                  <div className="mb-1 flex w-full text-[10px] font-bold text-white/90">
                     {stdConfig.categories.map((cat) => {
                       const w = ((cat.max - cat.min + (cat.min === 0 ? 0 : 1)) / 500) * 100;
                       return (
@@ -333,7 +353,7 @@ export default function AqiFlashCard({
                       style={{ left: `${markerPct}%`, backgroundColor: accentColor }}
                     />
                   </div>
-                  <div className="relative mt-1 h-3 w-full font-mono text-[9px] font-semibold text-white/75 sm:text-[10px]">
+                  <div className="relative mt-1 h-3.5 w-full font-mono text-[10px] font-semibold text-white/80">
                     {(standard === 'in'
                       ? [0, 50, 100, 200, 300, 400, 500]
                       : [0, 50, 100, 150, 200, 300, 500]
@@ -357,15 +377,16 @@ export default function AqiFlashCard({
               </div>
 
               {/* Center Block: 3D Pixar-Style Cartoon Mascot */}
-              <div className="flex flex-col items-center justify-center lg:col-span-3">
-                <div className="scene-mascot-bob relative h-48 w-48 overflow-hidden rounded-[2rem] border-2 border-white/25 bg-black/25 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.65)] sm:h-52 sm:w-52">
+              <div className="flex flex-col items-center justify-center md:col-span-5 lg:col-span-3">
+                <div className="scene-mascot-bob relative h-48 w-48 overflow-hidden rounded-[2rem] border border-white/20 bg-black/20 shadow-[0_22px_52px_-12px_rgba(0,0,0,0.65)] sm:h-52 sm:w-52">
                   <img
                     src={activeScene.mascot}
                     alt={`${activeScene.name} 3D cartoon mascot`}
                     className="h-full w-full object-cover"
-                    loading="eager"
+                    fetchPriority="high"
+                    decoding="async"
                   />
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent px-2.5 pb-2 pt-5 text-center text-[10px] font-bold text-white">
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent px-2.5 pb-2 pt-6 text-center text-[11px] font-bold text-white">
                     {activeScene.name}
                   </div>
                 </div>
@@ -375,7 +396,8 @@ export default function AqiFlashCard({
               <button
                 type="button"
                 onClick={() => setActiveTab('weather')}
-                className="group relative flex flex-col justify-between rounded-3xl border border-white/25 bg-slate-950/25 p-5 text-left backdrop-blur-xl transition hover:border-white/45 hover:bg-slate-950/35 lg:col-span-4"
+                aria-label={`View full weather details for ${city.name}`}
+                className="group relative flex flex-col justify-between rounded-3xl border border-white/30 bg-slate-950/35 p-5 text-left backdrop-blur-xl transition hover:border-white/50 hover:bg-slate-950/45 md:col-span-7 lg:col-span-4"
               >
                 <span className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white transition group-hover:scale-105 group-hover:bg-white/25">
                   <ArrowUpRight className="h-4 w-4" />

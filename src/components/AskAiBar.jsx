@@ -127,7 +127,7 @@ export default function AskAiBar({ city, data, aqiResult, standard }) {
                 <Sparkles className="h-3.5 w-3.5 text-yellow-300" />
               </div>
               <div className="text-[10px] font-medium text-cyan-200/75">
-                Air-quality &amp; safety only • {city.name}
+                Instant safety help for {city.name}
               </div>
             </div>
           </div>
@@ -140,7 +140,10 @@ export default function AskAiBar({ city, data, aqiResult, standard }) {
               onChange={(e) => setQuestion(e.target.value)}
               placeholder={`Ask about masks, kids, exercise or purifiers in ${city.name}...`}
               aria-label="Ask AI about air quality and safety"
-              className="w-full bg-transparent text-sm text-white placeholder:text-cyan-200/45 focus:outline-none"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && response) setResponse(null);
+              }}
+              className="w-full bg-transparent text-base text-white placeholder:text-cyan-200/45 focus:outline-none sm:text-sm"
             />
             <span className="hidden font-mono text-[10px] text-cyan-200/45 sm:inline">
               {question.length}/{MAX_QUESTION_CHARS}
@@ -169,7 +172,7 @@ export default function AskAiBar({ city, data, aqiResult, standard }) {
           ))}
           <span className="ml-auto hidden items-center gap-1 font-mono text-[10px] text-emerald-300/80 md:inline-flex">
             <ShieldCheck className="h-3 w-3" />
-            Off-topic filter active (0 tokens wasted)
+            Air-quality &amp; safety questions only
           </span>
         </div>
 
@@ -179,12 +182,12 @@ export default function AskAiBar({ city, data, aqiResult, standard }) {
               <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-cyan-300">
                 <span>
                   {response.source === 'gemini'
-                    ? '✨ Gemini AI • Crisp Reply'
+                    ? '✨ AI Safety Advisor'
                     : response.source === 'guard'
-                    ? '🛑 Topic Guard • 0 Tokens Used'
+                    ? 'Off-Topic Guard'
                     : response.source === 'rate_limit'
-                    ? '⏳ Rate Limited'
-                    : '🛡️ Live Safety Advisor'}
+                    ? 'Please Wait'
+                    : 'Local Safety Note'}
                 </span>
                 <span className="text-white/30">•</span>
                 <span className="truncate font-normal normal-case text-slate-300">
@@ -199,9 +202,9 @@ export default function AskAiBar({ city, data, aqiResult, standard }) {
               type="button"
               onClick={() => setResponse(null)}
               aria-label="Clear AI answer"
-              className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           </div>
         )}

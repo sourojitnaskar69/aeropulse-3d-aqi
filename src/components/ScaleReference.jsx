@@ -1,8 +1,14 @@
 import { Info } from 'lucide-react';
 import { getCategory, STANDARDS } from '../utils/aqi.js';
 
+const PM25_RANGES = {
+  us: ['0–9.0', '9.0–35.4', '35.4–55.4', '55.4–125.4', '125.4–225.4', '225.4–325.4+'],
+  in: ['0–30', '30–60', '60–90', '90–120', '120–250', '250–380+'],
+};
+
 export default function ScaleReference({ aqiValue, standard }) {
   const std = STANDARDS[standard] || STANDARDS.us;
+  const pmRanges = PM25_RANGES[standard] || PM25_RANGES.us;
   const activeCat = getCategory(aqiValue, standard);
   const pointerPct = Math.min(99, Math.max(1, (aqiValue / 500) * 100));
 
@@ -44,7 +50,7 @@ export default function ScaleReference({ aqiValue, standard }) {
 
       {/* Category cards */}
       <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-        {std.categories.map((cat) => {
+        {std.categories.map((cat, idx) => {
           const isCurrent = cat.label === activeCat.label;
           return (
             <div
@@ -64,9 +70,19 @@ export default function ScaleReference({ aqiValue, standard }) {
                   {cat.min}–{cat.max}
                 </span>
               </div>
-              <div className="mt-1.5 text-xs font-bold text-slate-900 dark:text-white">
-                {cat.label}
+              <div className="mt-1.5 flex items-center justify-between gap-1 text-xs font-bold text-slate-900 dark:text-white">
+                <span>{cat.label}</span>
+                {isCurrent && (
+                  <span className="rounded-full bg-slate-900 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-white dark:bg-white dark:text-slate-950">
+                    Now
+                  </span>
+                )}
               </div>
+              {pmRanges[idx] && (
+                <div className="mt-1 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                  PM2.5 {pmRanges[idx]} µg/m³
+                </div>
+              )}
             </div>
           );
         })}
@@ -85,7 +101,7 @@ export default function ScaleReference({ aqiValue, standard }) {
           >
             Open-Meteo Air Quality API
           </a>{' '}
-          (Copernicus CAMS atmospheric modeling). Displayed US EPA (2024 PM2.5 revision) and India CPCB NAQI scores are computed directly from instantaneous/hourly pollutant concentrations so both standards can be compared consistently across every card and forecast chart.
+          (Copernicus CAMS atmospheric modeling). Displayed US EPA (2024 PM2.5 revision) and India CPCB NAQI scores use piecewise-linear interpolation between category breakpoints (overall AQI = max pollutant sub-index, gases converted at 25 °C / 1 atm reference). Hourly and 5-day cards compare instantaneous readings so both standards align across every chart.
         </p>
       </div>
     </section>

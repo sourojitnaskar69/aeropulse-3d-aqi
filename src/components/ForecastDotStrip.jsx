@@ -106,8 +106,8 @@ export default function ForecastDotStrip({
       {/* Divider */}
       <div className="my-4 h-px bg-slate-200/80 dark:bg-cyan-500/15" />
 
-      {/* 5-day selector strip */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+      {/* 5-day selector strip (scrolls cleanly on narrow cover screens — no orphan 5th card) */}
+      <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none sm:grid sm:grid-cols-5 sm:overflow-visible">
         {days.map((d, idx) => {
           const active = idx === selectedDayIdx;
           return (
@@ -115,7 +115,7 @@ export default function ForecastDotStrip({
               key={d.dayKey}
               type="button"
               onClick={() => setSelectedDayIdx(idx)}
-              className={`relative flex flex-col items-center rounded-2xl border px-3 py-3 text-center transition ${
+              className={`relative flex min-w-[116px] shrink-0 flex-col items-center rounded-2xl border px-3 py-3 text-center transition sm:min-w-0 sm:shrink ${
                 active
                   ? 'border-cyan-500/60 bg-cyan-500/10 dark:border-cyan-400/60 dark:bg-cyan-400/10'
                   : 'border-slate-200/70 bg-slate-50/50 hover:border-slate-300 dark:border-cyan-500/15 dark:bg-[#082438]/35 dark:hover:border-cyan-400/30'

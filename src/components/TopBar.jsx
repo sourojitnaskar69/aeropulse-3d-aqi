@@ -27,7 +27,9 @@ export default function TopBar({
   const [results, setResults] = useState([]);
   const [searchError, setSearchError] = useState(false);
   const [voiceNote, setVoiceNote] = useState('');
+  const [activeIndex, setActiveIndex] = useState(-1);
   const boxRef = useRef(null);
+  const listboxId = 'aeropulse-city-listbox';
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -83,11 +85,50 @@ export default function TopBar({
 
   const displayedList = query.trim().length >= 2 ? results : IMPORTANT_PLACES.slice(0, 6);
 
+  useEffect(() => {
+    setActiveIndex(-1);
+  }, [query, open, results.length]);
+
   const handlePick = (city) => {
     onSelectCity(city);
     setQuery('');
     setVoiceNote('');
+    setActiveIndex(-1);
     setOpen(false);
+  };
+
+  const handleSearchKeyDown = (e) => {
+    if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      setOpen(true);
+      return;
+    }
+    if (e.key === 'ArrowDown' && displayedList.length > 0) {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % displayedList.length);
+    } else if (e.key === 'ArrowUp' && displayedList.length > 0) {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev <= 0 ? displayedList.length - 1 : prev - 1));
+    } else if (e.key === 'Enter' && open && displayedList.length > 0) {
+      e.preventDefault();
+      const target = activeIndex >= 0 ? displayedList[activeIndex] : displayedList[0];
+      if (target) handlePick(target);
+    }
+  };
+
+  const handleStandardKeyDown = (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const next = standard === 'us' ? 'in' : 'us';
+      onStandardChange(next);
+      const nextBtn = e.currentTarget.querySelector(`[data-std="${next}"]`);
+      if (nextBtn) nextBtn.focus();
+    }
+  };
+
+  const handleSearchContainerBlur = (e) => {
+    if (boxRef.current && !boxRef.current.contains(e.relatedTarget)) {
+      setOpen(false);
+    }
   };
 
   const handleVoice = (spoken) => {
@@ -96,8 +137,8 @@ export default function TopBar({
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl dark:border-cyan-500/15 dark:bg-[#021220]/85">
-      <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:flex-nowrap sm:gap-3 sm:px-6">
+    <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:border-cyan-500/15 dark:bg-[#021220]/85">
+      <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:flex-nowrap sm:gap-3 sm:px-6">
         {/* Brand mark (clicks smoothly back to spinning Earth top) */}
         <button
           type="button"
@@ -118,13 +159,19 @@ export default function TopBar({
         </button>
 
         {/* Search + Voice + GPS */}
-        <div ref={boxRef} className="relative order-3 w-full sm:order-2 sm:w-auto sm:min-w-[160px] sm:flex-1 sm:max-w-lg">
+        <div ref={boxRef} onBlur={handleSearchContainerBlur} className="relative order-3 w-full sm:order-2 sm:w-auto sm:min-w-[160px] sm:flex-1 sm:max-w-lg">
           <div className="flex items-center gap-2 rounded-full border border-slate-200/90 bg-slate-50/90 px-3 py-1.5 transition focus-within:border-cyan-500/60 focus-within:bg-white focus-within:ring-4 focus-within:ring-cyan-500/10 dark:border-cyan-500/25 dark:bg-[#051a2a]/85 dark:focus-within:border-cyan-400/60">
             <Search className="h-4 w-4 shrink-0 text-cyan-600/80 dark:text-cyan-400/80" />
             <input
               type="text"
+              role="combobox"
+              aria-expanded={open}
+              aria-autocomplete="list"
+              aria-controls={open ? listboxId : undefined}
+              aria-activedescendant={open && activeIndex >= 0 && displayedList[activeIndex] ? `city-opt-${displayedList[activeIndex].id}` : undefined}
               value={query}
               onFocus={() => setOpen(true)}
+              onKeyDown={handleSearchKeyDown}
               onChange={(e) => {
                 setQuery(e.target.value);
                 if (voiceNote) setVoiceNote('');
@@ -132,7 +179,7 @@ export default function TopBar({
               }}
               placeholder="Search city, state or speak..."
               aria-label="Search city for air quality"
-              className="w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none dark:text-white dark:placeholder:text-cyan-200/45"
+              className="w-full bg-transparent text-base font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none dark:text-white dark:placeholder:text-cyan-200/45 sm:text-sm"
             />
             {query && (
               <button
@@ -155,7 +202,7 @@ export default function TopBar({
               disabled={locating}
               title="Use my current location"
               aria-label="Use my current location"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-slate-600 shadow-sm ring-1 ring-slate-200/80 transition hover:text-cyan-600 disabled:opacity-60 dark:bg-[#082438] dark:text-cyan-300 dark:ring-cyan-500/25 dark:hover:text-cyan-200"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-slate-600 shadow-sm ring-1 ring-slate-200/80 transition hover:text-cyan-600 disabled:opacity-60 dark:bg-[#082438] dark:text-cyan-300 dark:ring-cyan-500/25 dark:hover:text-cyan-200"
             >
               {locating ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -198,33 +245,46 @@ export default function TopBar({
                     </div>
                   )}
 
-                  {!loading &&
-                    displayedList.map((city) => (
-                      <button
-                        key={city.id}
-                        type="button"
-                        onClick={() => handlePick(city)}
-                        className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left transition hover:bg-slate-100 dark:hover:bg-cyan-500/10"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <MapPin className="h-3.5 w-3.5 shrink-0 text-cyan-500 dark:text-cyan-400" />
-                          <div className="min-w-0">
-                            <div className="truncate text-sm font-semibold text-slate-800 dark:text-white">
-                              {city.flag ? `${city.flag} ` : ''}
-                              {city.name}
+                  {!loading && (
+                    <div id={listboxId} role="listbox" aria-label={query.trim().length >= 2 ? 'Search Results' : 'Featured Cities'}>
+                      {displayedList.map((city, idx) => {
+                        const isActive = idx === activeIndex;
+                        return (
+                          <button
+                            key={city.id}
+                            id={`city-opt-${city.id}`}
+                            role="option"
+                            aria-selected={isActive}
+                            type="button"
+                            onMouseEnter={() => setActiveIndex(idx)}
+                            onClick={() => handlePick(city)}
+                            className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left transition ${
+                              isActive
+                                ? 'bg-cyan-500/15 dark:bg-cyan-500/20'
+                                : 'hover:bg-slate-100 dark:hover:bg-cyan-500/10'
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-cyan-500 dark:text-cyan-400" />
+                              <div className="min-w-0">
+                                <div className="truncate text-sm font-semibold text-slate-800 dark:text-white">
+                                  {city.name}
+                                </div>
+                                <div className="truncate text-[11px] text-slate-500 dark:text-cyan-100/60">
+                                  {[city.region, city.country].filter(Boolean).join(', ')}
+                                </div>
+                              </div>
                             </div>
-                            <div className="truncate text-[11px] text-slate-500 dark:text-cyan-100/60">
-                              {[city.region, city.country].filter(Boolean).join(', ')}
-                            </div>
-                          </div>
-                        </div>
-                        {city.countryCode && (
-                          <span className="ml-2 shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 dark:bg-cyan-500/15 dark:text-cyan-300">
-                            {city.countryCode}
-                          </span>
-                        )}
-                      </button>
-                    ))}
+                            {city.countryCode && (
+                              <span className="ml-2 shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 dark:bg-cyan-500/15 dark:text-cyan-300">
+                                {city.countryCode}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -236,6 +296,7 @@ export default function TopBar({
           <div
             role="tablist"
             aria-label="AQI Standard"
+            onKeyDown={handleStandardKeyDown}
             className="flex items-center rounded-xl border border-slate-200/90 bg-slate-100/90 p-1 dark:border-cyan-500/20 dark:bg-[#061c2c]/80"
           >
             {[
@@ -246,6 +307,7 @@ export default function TopBar({
               return (
                 <button
                   key={opt.id}
+                  data-std={opt.id}
                   role="tab"
                   aria-selected={active}
                   type="button"

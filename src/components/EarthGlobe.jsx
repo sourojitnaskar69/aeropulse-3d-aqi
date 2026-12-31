@@ -4,7 +4,7 @@ import {
   Eye,
   Grid,
   LocateFixed,
-  Map,
+  Map as MapIcon,
   Mountain,
   Pause,
   Play,
@@ -149,20 +149,22 @@ const EARTH_FRAGMENT_SHADER = `
     vec3 H = normalize(L + V);
     float spec = pow(max(dot(terrainN, H), 0.0), 38.0) * 0.38 * isOcean * dayFactor;
 
-    // Generous cool-blue moonlight/earthshine ambient on night side so continents & terrain remain readable
-    float nightAmbient = 0.17;
-    vec3 baseDay = (dayColor + peakHighlight) * (0.24 + 1.12 * ndotlRelief) + vec3(spec);
-    vec3 nightTerrain = (dayColor * nightAmbient + peakHighlight * 0.2) * (0.7 + 0.5 * (1.0 - ndotlRelief));
-    vec3 baseNight = nightTerrain + nightSample * vec3(2.1, 1.55, 0.95);
+    // Generous cool-blue moonlight ambient on night side while preserving deep nocturnal oceans
+    float nightAmbient = 0.12;
+    vec3 baseDay = (dayColor + peakHighlight) * (0.24 + 1.08 * ndotlRelief) + vec3(spec);
+    vec3 nightTerrain = (dayColor * nightAmbient + peakHighlight * 0.14) * (1.0 - 0.55 * isOcean) * (0.72 + 0.45 * (1.0 - ndotlRelief));
+    vec3 baseNight = nightTerrain + nightSample * vec3(2.25, 1.62, 0.96);
 
     // Vivid golden-orange atmospheric twilight scattering along the real-time sunrise/sunset terminator
-    vec3 sunsetTint = vec3(1.0, 0.48, 0.16) * twilight * 0.62;
+    vec3 sunsetTint = vec3(1.0, 0.48, 0.16) * twilight * 0.56;
 
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
-    vec3 rimGlow = mix(vec3(0.08, 0.36, 0.72), vec3(0.24, 0.78, 1.0), dayFactor) * fresnel * (0.42 + 0.62 * dayFactor);
+    float fresnel = pow(max(0.0, 1.0 - max(dot(N, V), 0.0)), 2.8);
+    vec3 rimGlow = mix(vec3(0.08, 0.36, 0.72), vec3(0.24, 0.78, 1.0), dayFactor) * fresnel * (0.4 + 0.56 * dayFactor);
 
-    vec3 finalColor = mix(baseNight, baseDay, dayFactor) + sunsetTint + rimGlow;
-    gl_FragColor = vec4(finalColor, 1.0);
+    vec3 linearCol = mix(baseNight, baseDay, dayFactor) + sunsetTint + rimGlow;
+    // Soft filmic tone-mapping prevents blown-out deserts & snow peaks in Daylight mode
+    vec3 mapped = (linearCol * (2.51 * linearCol + 0.03)) / (linearCol * (2.43 * linearCol + 0.59) + 0.14);
+    gl_FragColor = vec4(clamp(mapped, 0.0, 1.0), 1.0);
   }
 `;
 
@@ -259,8 +261,15 @@ export default function EarthGlobe({
   const standardRef = useRef(standard);
   const activeCityRef = useRef(activeCity);
   const showLabelsRef = useRef(true);
+  const reliefRef = useRef(0.068);
+  const getPinRadius = (r) => 1.02 + r * 0.95;
 
-  const [autoSpin, setAutoSpin] = useState(true);
+  const [autoSpin, setAutoSpin] = useState(() => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return false;
+    }
+    return true;
+  });
   const [fullDaylight, setFullDaylight] = useState(false); // Real-time astronomical Sun day/night default!
   const [showBorders, setShowBorders] = useState(true);
   const [showGrid, setShowGrid] = useState(false);
@@ -311,16 +320,30 @@ export default function EarthGlobe({
   }, [fullDaylight]);
 
   useEffect(() => {
+    reliefRef.current = reliefAmount;
     if (uniformsRef.current) {
       uniformsRef.current.uReliefScale.value = reliefAmount;
       uniformsRef.current.uReliefStrength.value = 18 + reliefAmount * 360;
+    }
+    const borderScale = 1.012 + reliefAmount * 0.9;
+    const pinScale = getPinRadius(reliefAmount);
+    if (bordersRef.current) bordersRef.current.scale.setScalar(borderScale);
+    if (graticuleRef.current) graticuleRef.current.scale.setScalar(borderScale + 0.008);
+    if (markerRef.current && activeCityRef.current) {
+      const p = latLonToVector3(activeCityRef.current.latitude, activeCityRef.current.longitude, pinScale);
+      markerRef.current.position.set(p.x, p.y, p.z);
+      markerRef.current.lookAt(p.x * 2, p.y * 2, p.z * 2);
+      if (markerPulseRef.current) {
+        markerPulseRef.current.position.set(p.x, p.y, p.z);
+        markerPulseRef.current.lookAt(p.x * 2, p.y * 2, p.z * 2);
+      }
     }
   }, [reliefAmount]);
 
   // Smoothly fly camera to face activeCity along shortest geodesic arc
   useEffect(() => {
     if (!activeCity || !earthGroupRef.current) return;
-    const p = latLonToVector3(activeCity.latitude, activeCity.longitude, 1.045);
+    const p = latLonToVector3(activeCity.latitude, activeCity.longitude, getPinRadius(reliefRef.current));
     if (markerRef.current) {
       markerRef.current.position.set(p.x, p.y, p.z);
       markerRef.current.lookAt(p.x * 2, p.y * 2, p.z * 2);
@@ -349,17 +372,25 @@ export default function EarthGlobe({
       renderer = new THREE.WebGLRenderer({
         antialias: true,
         alpha: true,
-        powerPreference: 'high-performance',
+        powerPreference: 'default',
       });
     } catch {
       setWebglError(true);
       return undefined;
     }
 
+    const prefersReduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const saveData = Boolean(navigator.connection?.saveData);
+    const lowMem = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
+    const wSeg = saveData || lowMem ? 128 : 240;
+    const hSeg = saveData || lowMem ? 64 : 120;
+
     const width = container.clientWidth || 1200;
     const height = container.clientHeight || 540;
+    const maxDpr = saveData || lowMem ? 1.5 : 2;
+    const labelThrottleMs = saveData || lowMem ? 50 : 33;
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.replaceChildren();
     container.appendChild(renderer.domElement);
@@ -423,8 +454,8 @@ export default function EarthGlobe({
     earthGroup.rotation.y = -Math.atan2(initVec.x, initVec.z);
     earthGroup.rotation.x = Math.max(-0.95, Math.min(0.95, (initCity.latitude * Math.PI) / 180));
 
-    // HIGH-TESSELLATION 3D TERRAIN SPHERE (240 × 120 = 57,120 triangles for sculpted mountains)
-    const earthGeo = new THREE.SphereGeometry(1, 240, 120);
+    // Adaptive tessellation (240×120 desktop / 128×64 mobile & data-saver) for sculpted 3D relief
+    const earthGeo = new THREE.SphereGeometry(1, wSeg, hSeg);
     const earthMat = new THREE.ShaderMaterial({
       uniforms,
       vertexShader: EARTH_VERTEX_SHADER,
@@ -433,8 +464,8 @@ export default function EarthGlobe({
     const earthMesh = new THREE.Mesh(earthGeo, earthMat);
     earthGroup.add(earthMesh);
 
-    // Subtle floating cloud layer lifted above displaced mountain peaks
-    const cloudGeo = new THREE.SphereGeometry(1.062, 64, 32);
+    // Subtle floating cloud layer lifted above max displaced mountain peaks (1.11)
+    const cloudGeo = new THREE.SphereGeometry(1.125, 64, 32);
     const cloudMat = new THREE.MeshBasicMaterial({
       map: createProceduralCloudTexture(),
       transparent: true,
@@ -444,8 +475,9 @@ export default function EarthGlobe({
     const cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
     earthGroup.add(cloudMesh);
 
-    // Lat/Lon Graticule Grid (hidden by default, toggleable)
-    const graticule = buildGraticuleLines(1.045, 30);
+    // Lat/Lon Graticule Grid built at unit radius 1.0 so scale.setScalar matches borders accurately
+    const graticule = buildGraticuleLines(1.0, 30);
+    graticule.scale.setScalar(1.02 + reliefRef.current * 0.9);
     graticule.visible = showGrid;
     graticuleRef.current = graticule;
     earthGroup.add(graticule);
@@ -454,72 +486,72 @@ export default function EarthGlobe({
     const borderAbort = new AbortController();
     const borderTimer = setTimeout(() => borderAbort.abort(), 10000);
 
-    // Load real country boundaries TopoJSON (zero external deps!)
     fetch('/data/countries.json', { signal: borderAbort.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((topo) => {
         if (!topo || isDisposed) return;
-        const lines = buildBorderLinesFromTopology(topo, 1.032);
+        const lines = buildBorderLinesFromTopology(topo, 1.0);
+        lines.scale.setScalar(1.012 + reliefAmount * 0.9);
         lines.visible = showBorders;
         bordersRef.current = lines;
         earthGroup.add(lines);
       })
-      .catch(() => {
-        // graceful no-border fallback
-      })
-      .finally(() => {
-        clearTimeout(borderTimer);
-      });
+      .catch(() => {})
+      .finally(() => clearTimeout(borderTimer));
 
-    // Load locally cached NASA textures
     const loader = new THREE.TextureLoader();
-    loader.load('/textures/earth-day.jpg', (tex) => {
-      if (isDisposed) {
-        tex.dispose();
-        return;
-      }
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 4;
-      uniforms.uDayMap.value = tex;
-      uniforms.uHasDay.value = 1;
-    });
-    loader.load('/textures/earth-night.jpg', (tex) => {
-      if (isDisposed) {
-        tex.dispose();
-        return;
-      }
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 4;
-      uniforms.uNightMap.value = tex;
-      uniforms.uHasNight.value = 1;
-    });
-    loader.load('/textures/earth-bump.png', (tex) => {
-      if (isDisposed) {
-        tex.dispose();
-        return;
-      }
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.ClampToEdgeWrapping;
-      tex.anisotropy = 4;
-      uniforms.uBumpMap.value = tex;
-      uniforms.uHasBump.value = 1;
-    });
     loader.load(
-      '/textures/earth-clouds.png',
+      '/textures/earth-day.jpg',
       (tex) => {
-        if (isDisposed) {
-          tex.dispose();
-          return;
-        }
+        if (isDisposed) { tex.dispose(); return; }
         tex.colorSpace = THREE.SRGBColorSpace;
-        if (cloudMat.map) cloudMat.map.dispose();
-        cloudMat.map = tex;
-        cloudMat.opacity = 0.22;
-        cloudMat.needsUpdate = true;
+        tex.anisotropy = 4;
+        uniforms.uDayMap.value = tex;
+        uniforms.uHasDay.value = 1;
       },
       undefined,
       () => {}
     );
+    if (!saveData) {
+      loader.load(
+        '/textures/earth-night.jpg',
+        (tex) => {
+          if (isDisposed) { tex.dispose(); return; }
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = 4;
+          uniforms.uNightMap.value = tex;
+          uniforms.uHasNight.value = 1;
+        },
+        undefined,
+        () => {}
+      );
+      loader.load(
+        '/textures/earth-bump.png',
+        (tex) => {
+          if (isDisposed) { tex.dispose(); return; }
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.ClampToEdgeWrapping;
+          tex.anisotropy = 4;
+          uniforms.uBumpMap.value = tex;
+          uniforms.uHasBump.value = 1;
+        },
+        undefined,
+        () => {}
+      );
+      loader.load(
+        '/textures/earth-clouds.png',
+        (tex) => {
+          if (isDisposed) { tex.dispose(); return; }
+          tex.colorSpace = THREE.SRGBColorSpace;
+          if (cloudMat.map) cloudMat.map.dispose();
+          cloudMat.map = tex;
+          cloudMat.opacity = 0.22;
+          cloudMat.needsUpdate = true;
+        },
+        undefined,
+        () => {}
+      );
+    }
 
     // Outer glowing blue Fresnel atmosphere halo
     const atmosGeo = new THREE.SphereGeometry(1.18, 48, 48);
@@ -563,28 +595,32 @@ export default function EarthGlobe({
     markerPulseRef.current = pulseMesh;
     earthGroup.add(pulseMesh);
 
-    const p0 = latLonToVector3(initCity.latitude, initCity.longitude, 1.045);
+    const p0 = latLonToVector3(initCity.latitude, initCity.longitude, getPinRadius(reliefRef.current));
     markerMesh.position.set(p0.x, p0.y, p0.z);
     markerMesh.lookAt(p0.x * 2, p0.y * 2, p0.z * 2);
     pulseMesh.position.set(p0.x, p0.y, p0.z);
     pulseMesh.lookAt(p0.x * 2, p0.y * 2, p0.z * 2);
 
-    // Real-time astronomical Sun sync
+    // Real-time astronomical Sun sync (paused cleanly when tab is hidden)
     let currentSubsolar = getSubsolarPoint(new Date());
-    const sunTimer = setInterval(() => {
+    let sunTimer = setInterval(() => {
       currentSubsolar = getSubsolarPoint(new Date());
       setSolarInfo(currentSubsolar);
     }, 30000);
 
-    // Pointer / touch drag with velocity momentum (inertia!) + click raycasting
+    // Pointer / touch drag with velocity momentum + two-finger pinch-to-zoom + keyboard orbit
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
+    const activePointers = new Map();
     let isDragging = false;
     let movedDist = 0;
     let lastX = 0;
     let lastY = 0;
+    let lastMoveTime = performance.now();
     let velX = 0;
     let velY = 0;
+    let pinchStartDist = null;
+    let pinchStartZoom = targetZoomRef.current;
 
     const getLatLonAtEvent = (e) => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -598,10 +634,21 @@ export default function EarthGlobe({
     };
 
     const onPointerDown = (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointers.size === 2) {
+        const pts = Array.from(activePointers.values());
+        pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        pinchStartZoom = targetZoomRef.current;
+        isDragging = false;
+        return;
+      }
       isDragging = true;
       movedDist = 0;
       lastX = e.clientX;
       lastY = e.clientY;
+      lastMoveTime = performance.now();
       velX = 0;
       velY = 0;
       targetRotRef.current = null;
@@ -609,20 +656,34 @@ export default function EarthGlobe({
     };
 
     const onPointerMove = (e) => {
+      if (activePointers.has(e.pointerId)) {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+      if (activePointers.size === 2 && pinchStartDist) {
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const ratio = pinchStartDist / Math.max(20, dist);
+        targetZoomRef.current = Math.max(1.5, Math.min(3.6, pinchStartZoom * ratio));
+        setHoverInfo(null);
+        return;
+      }
       if (isDragging) {
+        const nowMove = performance.now();
+        const moveDtFrames = Math.max(0.5, Math.min(4, (nowMove - lastMoveTime) / 16.6667));
+        lastMoveTime = nowMove;
         const dx = e.clientX - lastX;
         const dy = e.clientY - lastY;
         movedDist += Math.hypot(dx, dy);
-        // Scale sensitivity cleanly with zoom distance so close-up terrain stays precise!
         const zoomSens = (camera.position.z - 1.0) * 0.0028;
-        velY = dx * zoomSens;
-        velX = dy * zoomSens;
-        earthGroup.rotation.y += velY;
-        earthGroup.rotation.x = Math.max(-1.25, Math.min(1.25, earthGroup.rotation.x + velX));
+        earthGroup.rotation.y += dx * zoomSens;
+        earthGroup.rotation.x = Math.max(-1.45, Math.min(1.45, earthGroup.rotation.x + dy * zoomSens));
+        // Normalize release velocity to 60Hz-equivalent step so 120Hz & 30Hz flicks feel identical
+        velY = (dx * zoomSens) / moveDtFrames;
+        velX = (dy * zoomSens) / moveDtFrames;
         lastX = e.clientX;
         lastY = e.clientY;
         setHoverInfo(null);
-      } else {
+      } else if (e.pointerType === 'mouse') {
         const ll = getLatLonAtEvent(e);
         if (ll) {
           renderer.domElement.style.cursor = 'pointer';
@@ -639,15 +700,18 @@ export default function EarthGlobe({
       }
     };
 
-    const onPointerUp = (e) => {
+    const finishPointer = (e, allowClick) => {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) pinchStartDist = null;
+      try { renderer.domElement.releasePointerCapture(e.pointerId); } catch {}
       if (!isDragging) return;
       isDragging = false;
       renderer.domElement.style.cursor = 'grab';
       pauseSpinUntilRef.current = performance.now() + 5000;
-      if (movedDist < 6) {
+      if (allowClick && movedDist < 10) {
         const ll = getLatLonAtEvent(e);
         if (ll && onPickRef.current) {
-          const p = latLonToVector3(ll.lat, ll.lon, 1.045);
+          const p = latLonToVector3(ll.lat, ll.lon, getPinRadius(reliefRef.current));
           markerMesh.position.set(p.x, p.y, p.z);
           markerMesh.lookAt(p.x * 2, p.y * 2, p.z * 2);
           pulseMesh.position.set(p.x, p.y, p.z);
@@ -656,18 +720,41 @@ export default function EarthGlobe({
         }
       }
     };
+    const onPointerUp = (e) => finishPointer(e, true);
+    const onPointerCancel = (e) => finishPointer(e, false);
 
     const onWheel = (e) => {
       if (e.ctrlKey || e.shiftKey) {
         e.preventDefault();
-        targetZoomRef.current = Math.max(1.62, Math.min(3.6, targetZoomRef.current + e.deltaY * 0.0018));
+        const factor = Math.abs(e.deltaY) < 40 ? 0.004 : 0.0018;
+        targetZoomRef.current = Math.max(1.5, Math.min(3.6, targetZoomRef.current + e.deltaY * factor));
+      } else if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 1) {
+        e.preventDefault();
+        earthGroup.rotation.y += e.deltaX * 0.003;
+        pauseSpinUntilRef.current = performance.now() + 4000;
       }
     };
 
+    const onCanvasKeyDown = (e) => {
+      const step = 0.14;
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { e.preventDefault(); earthGroup.rotation.y -= step; pauseSpinUntilRef.current = performance.now() + 5000; }
+      else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { e.preventDefault(); earthGroup.rotation.y += step; pauseSpinUntilRef.current = performance.now() + 5000; }
+      else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { e.preventDefault(); earthGroup.rotation.x = Math.max(-1.45, earthGroup.rotation.x - step); pauseSpinUntilRef.current = performance.now() + 5000; }
+      else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { e.preventDefault(); earthGroup.rotation.x = Math.min(1.45, earthGroup.rotation.x + step); pauseSpinUntilRef.current = performance.now() + 5000; }
+      else if (e.key === '+' || e.key === '=') { e.preventDefault(); targetZoomRef.current = Math.max(1.5, targetZoomRef.current - 0.28); }
+      else if (e.key === '-' || e.key === '_') { e.preventDefault(); targetZoomRef.current = Math.min(3.6, targetZoomRef.current + 0.28); }
+      else if (e.key === ' ') { e.preventDefault(); setAutoSpin((s) => !s); }
+    };
+
+    renderer.domElement.tabIndex = 0;
+    renderer.domElement.setAttribute('role', 'region');
+    renderer.domElement.setAttribute('aria-label', 'Interactive 3D Earth globe. Drag or use arrow keys to spin, pinch or Ctrl+scroll to zoom, Space to pause.');
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
+    renderer.domElement.addEventListener('keydown', onCanvasKeyDown);
     renderer.domElement.style.cursor = 'grab';
     renderer.domElement.style.touchAction = 'pan-y';
 
@@ -677,13 +764,48 @@ export default function EarthGlobe({
       const h = container.clientHeight || 540;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
       renderer.setSize(w, h);
     };
     window.addEventListener('resize', onResize);
+    const resizeObs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
+    resizeObs?.observe(container);
+
+    let isTabVisible = !document.hidden;
+    let isOnScreen = true;
+    let animId = null;
+    let lastLabelFrame = 0;
+    let lastFrameTime = performance.now();
+    const syncLoopState = () => {
+      const shouldRun = !isDisposed && isTabVisible && isOnScreen;
+      if (shouldRun && animId === null) {
+        lastFrameTime = performance.now();
+        animId = requestAnimationFrame(animate);
+      } else if (!shouldRun && animId !== null) {
+        cancelAnimationFrame(animId);
+        animId = null;
+      }
+      if (shouldRun && !sunTimer) {
+        currentSubsolar = getSubsolarPoint(new Date());
+        setSolarInfo(currentSubsolar);
+        sunTimer = setInterval(() => {
+          currentSubsolar = getSubsolarPoint(new Date());
+          setSolarInfo(currentSubsolar);
+        }, 30000);
+      } else if (!shouldRun && sunTimer) {
+        clearInterval(sunTimer);
+        sunTimer = null;
+      }
+    };
+    const onVisibility = () => { isTabVisible = !document.hidden; syncLoopState(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    const intObs =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(([entry]) => { isOnScreen = entry ? entry.isIntersecting : true; syncLoopState(); })
+        : null;
+    intObs?.observe(container);
 
     // Pre-allocated math objects for 60fps zero-GC label projection
-    let animId;
-    let lastLabelFrame = 0;
     const clock = new THREE.Clock();
     const sunLocalVec = new THREE.Vector3();
     const sunSpriteCanvas = document.createElement('canvas');
@@ -786,39 +908,45 @@ export default function EarthGlobe({
     };
 
     const animate = (now) => {
+      if (!isTabVisible || !isOnScreen || isDisposed) {
+        animId = null;
+        return;
+      }
       animId = requestAnimationFrame(animate);
+      const dt = Math.min(0.05, Math.max(0.004, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
       const t = clock.getElapsedTime();
+      const dtScale = dt * 60;
 
-      // Smooth zoom damping
-      camera.position.z += (targetZoomRef.current - camera.position.z) * 0.08;
+      camera.position.z += (targetZoomRef.current - camera.position.z) * (1 - Math.pow(0.92, dtScale));
 
       if (targetRotRef.current && !isDragging) {
         const dy = shortestAngleDelta(earthGroup.rotation.y, targetRotRef.current.y);
         const dx = targetRotRef.current.x - earthGroup.rotation.x;
-        earthGroup.rotation.y += dy * 0.06;
-        earthGroup.rotation.x += dx * 0.06;
-        if (Math.abs(dy) < 0.004 && Math.abs(dx) < 0.004) {
-          targetRotRef.current = null;
-        }
+        const flyStep = 1 - Math.pow(0.93, dtScale);
+        earthGroup.rotation.y += dy * flyStep;
+        earthGroup.rotation.x += dx * flyStep;
+        if (Math.abs(dy) < 0.004 && Math.abs(dx) < 0.004) targetRotRef.current = null;
       } else if (!isDragging) {
         if (Math.abs(velY) > 0.0001 || Math.abs(velX) > 0.0001) {
-          earthGroup.rotation.y += velY;
-          earthGroup.rotation.x = Math.max(-1.25, Math.min(1.25, earthGroup.rotation.x + velX));
-          velY *= 0.93;
-          velX *= 0.93;
-        } else if (autoSpinRef.current && now > pauseSpinUntilRef.current) {
-          // Smooth, natural satellite orbit spin with subtle gentle axial bob
-          earthGroup.rotation.y += 0.0018;
+          earthGroup.rotation.y += velY * dtScale;
+          earthGroup.rotation.x = Math.max(-1.45, Math.min(1.45, earthGroup.rotation.x + velX * dtScale));
+          const decay = Math.pow(0.93, dtScale);
+          velY *= decay;
+          velX *= decay;
+        } else if (autoSpinRef.current && !prefersReduced && now > pauseSpinUntilRef.current) {
+          earthGroup.rotation.y += 0.0018 * dtScale;
           const targetTilt = 0.24 + Math.sin(t * 0.14) * 0.08;
-          earthGroup.rotation.x += (targetTilt - earthGroup.rotation.x) * 0.004;
+          earthGroup.rotation.x += (targetTilt - earthGroup.rotation.x) * (1 - Math.pow(0.996, dtScale));
         }
       }
 
-      cloudMesh.rotation.y += 0.00055;
-      satOrbit.rotation.y += 0.0075;
-      stars.rotation.y += 0.0001;
+      if (!prefersReduced) {
+        cloudMesh.rotation.y += 0.00055 * dtScale;
+        satOrbit.rotation.y += 0.0075 * dtScale;
+        stars.rotation.y += 0.0001 * dtScale;
+      }
 
-      // Raking sunlight angle in Full Daylight mode vs exact astronomical Sun Sync
       if (uniforms.uFullDaylight.value > 0.5) {
         sunLocalVec.set(0.55, 0.36, 0.75).normalize();
         sunGlowSprite.visible = false;
@@ -830,33 +958,36 @@ export default function EarthGlobe({
       }
       uniforms.uSunDir.value.copy(sunLocalVec);
 
-      // Pulse marker beacon
-      const pulseScale = 1 + (Math.sin(t * 3.8) * 0.5 + 0.5) * 1.45;
+      const pulseScale = prefersReduced ? 1.2 : 1 + (Math.sin(t * 3.8) * 0.5 + 0.5) * 1.45;
       pulseMesh.scale.set(pulseScale, pulseScale, 1);
-      pulseMat.opacity = Math.max(0.14, 1 - (pulseScale - 1) / 1.45);
+      pulseMat.opacity = prefersReduced ? 0.65 : Math.max(0.14, 1 - (pulseScale - 1) / 1.45);
 
       earthGroup.updateMatrixWorld();
       renderer.render(scene, camera);
 
-      // Throttle React DOM label overlay updates to ~20fps (butter-smooth & super fast!)
-      if (now - lastLabelFrame > 50) {
+      if (now - lastLabelFrame > labelThrottleMs) {
         lastLabelFrame = now;
         projectLabels();
       }
     };
-    animId = requestAnimationFrame(animate);
+    if (isTabVisible && isOnScreen) animId = requestAnimationFrame(animate);
 
     return () => {
       isDisposed = true;
       borderAbort.abort();
       clearTimeout(borderTimer);
-      cancelAnimationFrame(animId);
-      clearInterval(sunTimer);
+      if (animId !== null) cancelAnimationFrame(animId);
+      if (sunTimer) clearInterval(sunTimer);
+      resizeObs?.disconnect();
+      intObs?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('wheel', onWheel);
+      renderer.domElement.removeEventListener('keydown', onCanvasKeyDown);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       uniforms.uDayMap.value?.dispose();
@@ -904,7 +1035,7 @@ export default function EarthGlobe({
   };
 
   return (
-    <div className="relative h-[470px] w-full overflow-hidden bg-gradient-to-b from-[#010914] via-[#021428] to-[#011829] sm:h-[540px] lg:h-[600px] 2xl:h-[670px]">
+    <div className="relative h-[470px] max-h-[54dvh] min-h-[380px] w-full overflow-hidden bg-gradient-to-b from-[#010914] via-[#021428] to-[#011829] sm:h-[540px] sm:max-h-[64dvh] lg:h-[600px] lg:max-h-none 2xl:h-[670px]">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute left-1/2 top-1/2 h-[460px] w-[460px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-500/15 blur-[100px]"
@@ -934,6 +1065,7 @@ export default function EarthGlobe({
                 <button
                   key={item.id}
                   type="button"
+                  tabIndex={-1}
                   onClick={() => handleLabelClick(item)}
                   style={{
                     left: `${item.x}px`,
@@ -941,10 +1073,10 @@ export default function EarthGlobe({
                     opacity,
                     transform: 'translate(-50%, -50%)',
                   }}
-                  className={`pointer-events-auto absolute whitespace-nowrap font-extrabold uppercase tracking-[0.22em] transition-opacity ${
+                  className={`pointer-events-auto absolute whitespace-nowrap font-extrabold uppercase tracking-[0.2em] transition-opacity ${
                     item.kind === 'country'
                       ? 'text-[11px] text-amber-200 drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] hover:text-white'
-                      : 'text-[10px] text-cyan-100/75 drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] hover:text-cyan-200'
+                      : 'text-[10px] text-cyan-100/80 drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] hover:text-cyan-200'
                   }`}
                 >
                   {item.name}
@@ -962,8 +1094,8 @@ export default function EarthGlobe({
                     opacity: opacity * 0.85,
                     transform: 'translate(-50%, -50%)',
                   }}
-                  className={`absolute whitespace-nowrap font-mono text-[9px] font-semibold drop-shadow-[0_1px_5px_rgba(0,0,0,0.95)] ${
-                    item.kind === 'mountain' ? 'text-white/85' : 'italic text-sky-300/65'
+                  className={`absolute whitespace-nowrap font-mono text-[10px] font-semibold drop-shadow-[0_1px_5px_rgba(0,0,0,0.95)] ${
+                    item.kind === 'mountain' ? 'text-white/90' : 'italic text-sky-300/75'
                   }`}
                 >
                   {item.name}
@@ -976,6 +1108,7 @@ export default function EarthGlobe({
               <button
                 key={item.id}
                 type="button"
+                tabIndex={-1}
                 onClick={() => handleLabelClick(item)}
                 style={{
                   left: `${item.x}px`,
@@ -998,7 +1131,7 @@ export default function EarthGlobe({
                 />
                 <span>{item.name}</span>
                 {item.aqiVal !== null && (
-                  <span className="font-mono text-[9px] font-bold text-cyan-200">
+                  <span className="font-mono text-[10px] font-bold text-cyan-200">
                     {item.aqiVal}
                   </span>
                 )}
@@ -1008,149 +1141,153 @@ export default function EarthGlobe({
         </div>
       )}
 
-      {/* Top-Left Real-Time Sun / Hover Coordinate Badge */}
-      <div className="pointer-events-none absolute left-3 top-3 z-20 flex flex-wrap items-center gap-2 sm:left-5 sm:top-4">
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-slate-950/75 px-3 py-1 font-mono text-[10px] font-bold text-amber-200 backdrop-blur-md">
-          <Sun className="h-3.5 w-3.5 text-amber-400" />
-          <span>
-            {fullDaylight
-              ? '3D Relief Daylight View'
-              : `Live Sun Sync • ${formatCoordinates(solarInfo.lat, solarInfo.lon)}`}
-          </span>
-        </div>
-        <div className="hidden items-center gap-1.5 rounded-full border border-cyan-400/30 bg-slate-950/70 px-3 py-1 text-[10px] font-semibold text-cyan-100 backdrop-blur-md sm:inline-flex">
-          {hoverInfo ? (
-            <>
-              <span className="font-mono">{formatCoordinates(hoverInfo.lat, hoverInfo.lon)}</span>
-              {hoverInfo.near && <span className="text-cyan-300">• {hoverInfo.near}</span>}
-            </>
-          ) : (
-            <span>Drag to spin • Click any city or terrain point</span>
-          )}
-        </div>
-      </div>
-
-      {/* Top-Right Globe Interactive Toolbar */}
-      <div className="absolute right-3 top-3 z-20 flex flex-wrap items-center justify-end gap-1.5 sm:right-5 sm:top-4">
-        <button
-          type="button"
-          onClick={() => focusRegion(22.5, 80.5, 1.98)}
-          className="rounded-full border border-cyan-400/35 bg-slate-950/75 px-2.5 py-1 text-[10px] font-bold text-cyan-100 backdrop-blur-md transition hover:border-cyan-300 hover:bg-cyan-500/25 sm:text-[11px]"
-        >
-          India
-        </button>
-        <button
-          type="button"
-          onClick={() => setFullDaylight((d) => !d)}
-          title={fullDaylight ? 'Switch to real-time Sun day/night terminator' : 'Illuminate full 3D terrain'}
-          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold backdrop-blur-md transition sm:text-[11px] ${
-            fullDaylight
-              ? 'border-amber-400/45 bg-amber-500/20 text-amber-100'
-              : 'border-cyan-400/35 bg-slate-950/75 text-cyan-100'
-          }`}
-        >
-          <Eye className="h-3 w-3" />
-          {fullDaylight ? 'Daylight' : 'Sun Sync'}
-        </button>
-        <button
-          type="button"
-          onClick={() => setAutoSpin((s) => !s)}
-          aria-label={autoSpin ? 'Pause Earth spin' : 'Resume Earth spin'}
-          title={autoSpin ? 'Pause spin' : 'Auto-spin Earth'}
-          className="flex h-7 w-7 items-center justify-center rounded-full border border-cyan-400/35 bg-slate-950/75 text-cyan-100 backdrop-blur-md transition hover:bg-cyan-500/25 sm:h-8 sm:w-8"
-        >
-          {autoSpin ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-        </button>
-        <button
-          type="button"
-          onClick={onLocateMe}
-          disabled={locating}
-          aria-label="Locate me on Earth"
-          title="Locate me"
-          className="flex h-7 w-7 items-center justify-center rounded-full border border-cyan-400/35 bg-slate-950/75 text-cyan-100 backdrop-blur-md transition hover:bg-cyan-500/25 disabled:opacity-60 sm:h-8 sm:w-8"
-        >
-          <LocateFixed className={`h-3.5 w-3.5 ${locating ? 'animate-spin' : ''}`} />
-        </button>
-      </div>
-
-      {/* Side Vertical Compact Controls (Zoom, Labels, Borders, Grid, 3D Relief Slider!) */}
-      <div className="absolute right-3 top-14 z-20 flex flex-col items-end gap-1.5 sm:right-5 sm:top-16">
-        <div className="flex flex-col gap-1 rounded-2xl border border-white/15 bg-slate-950/70 p-1 backdrop-blur-md">
-          <button
-            type="button"
-            onClick={() => {
-              targetZoomRef.current = Math.max(1.62, targetZoomRef.current - 0.32);
-            }}
-            aria-label="Zoom in to terrain"
-            title="Zoom in closer"
-            className="flex h-7 w-7 items-center justify-center rounded-xl text-cyan-100 transition hover:bg-white/15"
-          >
-            <ZoomIn className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              targetZoomRef.current = Math.min(3.6, targetZoomRef.current + 0.32);
-            }}
-            aria-label="Zoom out to full globe"
-            title="Zoom out"
-            className="flex h-7 w-7 items-center justify-center rounded-xl text-cyan-100 transition hover:bg-white/15"
-          >
-            <ZoomOut className="h-3.5 w-3.5" />
-          </button>
-          <div className="mx-1 h-px bg-white/15" />
-          <button
-            type="button"
-            onClick={() => setShowLabels((v) => !v)}
-            aria-label="Toggle place labels"
-            title="Toggle city & continent names"
-            className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
-              showLabels ? 'bg-cyan-500/30 text-cyan-200' : 'text-slate-400 hover:bg-white/10'
-            }`}
-          >
-            <Tag className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowBorders((v) => !v)}
-            aria-label="Toggle country borders"
-            title="Toggle country borders"
-            className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
-              showBorders ? 'bg-cyan-500/30 text-cyan-200' : 'text-slate-400 hover:bg-white/10'
-            }`}
-          >
-            <Map className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowGrid((v) => !v)}
-            aria-label="Toggle latitude/longitude grid"
-            title="Toggle lat/lon grid"
-            className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
-              showGrid ? 'bg-cyan-500/30 text-cyan-200' : 'text-slate-400 hover:bg-white/10'
-            }`}
-          >
-            <Grid className="h-3.5 w-3.5" />
-          </button>
+      {/* Responsive Top HUD Row (flex layout guarantees zero overlap from 320px foldables to 4K!) */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start justify-between gap-2 sm:inset-x-5 sm:top-4">
+        {/* Left: Real-Time Sun / Hover Coordinate Badge */}
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-400/35 bg-slate-950/75 px-2.5 py-1.5 font-mono text-[10px] font-bold text-amber-200 backdrop-blur-md sm:px-3 sm:text-[11px]">
+            <Sun className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <span className="truncate">
+              {fullDaylight
+                ? '3D Daylight'
+                : `Sun Sync • ${formatCoordinates(solarInfo.lat, solarInfo.lon)}`}
+            </span>
+          </div>
+          <div className="hidden items-center gap-1.5 rounded-full border border-cyan-400/30 bg-slate-950/70 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 backdrop-blur-md sm:inline-flex">
+            {hoverInfo ? (
+              <>
+                <span className="font-mono">{formatCoordinates(hoverInfo.lat, hoverInfo.lon)}</span>
+                {hoverInfo.near && <span className="text-cyan-300">• {hoverInfo.near}</span>}
+              </>
+            ) : (
+              <span>Drag to spin • Pinch / Ctrl+scroll to zoom • Click any spot</span>
+            )}
+          </div>
         </div>
 
-        {/* 3D Terrain Mountain Relief Slider */}
-        <label
-          title="Adjust 3D mountain relief height"
-          className="hidden items-center gap-2 rounded-full border border-cyan-400/25 bg-slate-950/70 px-3 py-1.5 text-[10px] font-bold text-cyan-100 backdrop-blur-md sm:flex"
-        >
-          <Mountain className="h-3.5 w-3.5 text-cyan-300" />
-          <span>3D Relief</span>
-          <input
-            type="range"
-            min="0"
-            max="0.11"
-            step="0.005"
-            value={reliefAmount}
-            onChange={(e) => setReliefAmount(Number(e.target.value))}
-            className="h-1 w-16 cursor-pointer accent-cyan-400"
-          />
-        </label>
+        {/* Right: Toolbar + Vertical Zoom/Layer Stack nested cleanly below (never collides!) */}
+        <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-2">
+          <div className="flex items-center justify-end gap-1.5">
+            <button
+              type="button"
+              onClick={() => focusRegion(22.5, 80.5, 1.98)}
+              className="min-h-[36px] rounded-full border border-cyan-400/35 bg-slate-950/75 px-2.5 py-1.5 text-[11px] font-bold text-cyan-100 backdrop-blur-md transition hover:border-cyan-300 hover:bg-cyan-500/25 sm:px-3"
+            >
+              India
+            </button>
+            <button
+              type="button"
+              onClick={() => setFullDaylight((d) => !d)}
+              title={fullDaylight ? 'Switch to real-time Sun day/night terminator' : 'Illuminate full 3D terrain'}
+              aria-label={fullDaylight ? 'Switch to Sun Sync' : 'Switch to Daylight view'}
+              className={`inline-flex min-h-[36px] items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-bold backdrop-blur-md transition sm:px-3 ${
+                fullDaylight
+                  ? 'border-amber-400/45 bg-amber-500/20 text-amber-100'
+                  : 'border-cyan-400/35 bg-slate-950/75 text-cyan-100'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">{fullDaylight ? 'Daylight' : 'Sun Sync'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAutoSpin((s) => !s)}
+              aria-label={autoSpin ? 'Pause Earth spin' : 'Resume Earth spin'}
+              title={autoSpin ? 'Pause spin' : 'Auto-spin Earth'}
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-cyan-400/35 bg-slate-950/75 text-cyan-100 backdrop-blur-md transition hover:bg-cyan-500/25"
+            >
+              {autoSpin ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={onLocateMe}
+              disabled={locating}
+              aria-label="Locate me on Earth"
+              title="Locate me"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-cyan-400/35 bg-slate-950/75 text-cyan-100 backdrop-blur-md transition hover:bg-cyan-500/25 disabled:opacity-60"
+            >
+              <LocateFixed className={`h-4 w-4 ${locating ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-1 rounded-2xl border border-white/15 bg-slate-950/70 p-1 backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => {
+                targetZoomRef.current = Math.max(1.5, targetZoomRef.current - 0.32);
+              }}
+              aria-label="Zoom in to terrain"
+              title="Zoom in closer"
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-cyan-100 transition hover:bg-white/15"
+            >
+              <ZoomIn className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                targetZoomRef.current = Math.min(3.6, targetZoomRef.current + 0.32);
+              }}
+              aria-label="Zoom out to full globe"
+              title="Zoom out"
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-cyan-100 transition hover:bg-white/15"
+            >
+              <ZoomOut className="h-4 w-4" />
+            </button>
+            <div className="mx-1 h-px bg-white/15" />
+            <button
+              type="button"
+              onClick={() => setShowLabels((v) => !v)}
+              aria-label="Toggle place labels"
+              title="Toggle city & continent names"
+              className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+                showLabels ? 'bg-cyan-500/30 text-cyan-200' : 'text-slate-400 hover:bg-white/10'
+              }`}
+            >
+              <Tag className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowBorders((v) => !v)}
+              aria-label="Toggle country borders"
+              title="Toggle country borders"
+              className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+                showBorders ? 'bg-cyan-500/30 text-cyan-200' : 'text-slate-400 hover:bg-white/10'
+              }`}
+            >
+              <MapIcon className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowGrid((v) => !v)}
+              aria-label="Toggle latitude/longitude grid"
+              title="Toggle lat/lon grid"
+              className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+                showGrid ? 'bg-cyan-500/30 text-cyan-200' : 'text-slate-400 hover:bg-white/10'
+              }`}
+            >
+              <Grid className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* 3D Terrain Mountain Relief Slider */}
+          <label
+            title="Adjust 3D mountain relief height"
+            className="hidden items-center gap-2 rounded-full border border-cyan-400/25 bg-slate-950/70 px-3 py-1.5 text-[11px] font-bold text-cyan-100 backdrop-blur-md sm:flex"
+          >
+            <Mountain className="h-3.5 w-3.5 text-cyan-300" />
+            <span>3D Relief</span>
+            <input
+              type="range"
+              aria-label="3D mountain relief height"
+              min="0"
+              max="0.11"
+              step="0.005"
+              value={reliefAmount}
+              onChange={(e) => setReliefAmount(Number(e.target.value))}
+              className="h-1.5 w-16 cursor-pointer accent-cyan-400"
+            />
+          </label>
+        </div>
       </div>
     </div>
   );

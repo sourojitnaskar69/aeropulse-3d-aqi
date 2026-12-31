@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react';
+import useGamepadNav from './utils/useGamepadNav.js';
 import TopBar from './components/TopBar.jsx';
 import EarthGlobe from './components/EarthGlobe.jsx';
 import AqiFlashCard from './components/AqiFlashCard.jsx';
@@ -7,12 +8,12 @@ import AskAiBar from './components/AskAiBar.jsx';
 import ImportantPlacesStrip from './components/ImportantPlacesStrip.jsx';
 import ForecastDotStrip from './components/ForecastDotStrip.jsx';
 import PollutantsGrid from './components/PollutantsGrid.jsx';
-import PollutantModal from './components/PollutantModal.jsx';
 import AdvisoryStrip from './components/AdvisoryStrip.jsx';
-import ForecastSection from './components/ForecastSection.jsx';
 import HealthGuidance from './components/HealthGuidance.jsx';
 import ScaleReference from './components/ScaleReference.jsx';
-import SettingsDrawer from './components/SettingsDrawer.jsx';
+const PollutantModal = lazy(() => import('./components/PollutantModal.jsx'));
+const ForecastSection = lazy(() => import('./components/ForecastSection.jsx'));
+const SettingsDrawer = lazy(() => import('./components/SettingsDrawer.jsx'));
 import { IMPORTANT_PLACES } from './data/localVibes.js';
 import {
   fetchCityAirQuality,
@@ -105,9 +106,22 @@ export default function App() {
         )
     )
   );
-  const [activeCity, setActiveCity] = useState(() =>
-    readStorage(STORAGE_KEYS.lastCity, IMPORTANT_PLACES[0], isValidCity)
-  );
+  const [activeCity, setActiveCity] = useState(() => {
+    try {
+      const cityParam = new URLSearchParams(window.location.search).get('city');
+      if (cityParam) {
+        const matched = IMPORTANT_PLACES.find((p) => p.id === cityParam);
+        if (matched) return matched;
+      }
+    } catch {
+      // ignore invalid URL
+    }
+    return readStorage(STORAGE_KEYS.lastCity, IMPORTANT_PLACES[0], isValidCity);
+  });
+  const flashCardRef = useRef(null);
+  const loadSeqRef = useRef(0);
+  const pickSeqRef = useRef(0);
+  useGamepadNav();
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -144,6 +158,15 @@ export default function App() {
 
   useEffect(() => {
     writeStorage(STORAGE_KEYS.lastCity, activeCity);
+    try {
+      const url = new URL(window.location.href);
+      const isFeatured = IMPORTANT_PLACES.some((p) => p.id === activeCity.id);
+      if (isFeatured) url.searchParams.set('city', activeCity.id);
+      else url.searchParams.delete('city');
+      window.history.replaceState({}, '', url.pathname + url.search);
+    } catch {
+      // ignore history errors
+    }
   }, [activeCity]);
 
   const showToast = useCallback((type, text) => {
@@ -153,15 +176,23 @@ export default function App() {
   }, []);
 
   const loadCity = useCallback(async (city, isRefresh = false) => {
+    const seq = ++loadSeqRef.current;
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     try {
       const payload = await fetchCityAirQuality(city);
+      if (seq !== loadSeqRef.current) return; // ignore stale responses from rapid city switching
       setData(payload);
       setSnapshots((prev) => ({ ...prev, [city.id]: payload.current }));
+    } catch {
+      if (seq === loadSeqRef.current) {
+        showToast('warn', 'Could not refresh live readings right now.');
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
@@ -184,15 +215,22 @@ export default function App() {
 
   const handleSelectCity = useCallback((city) => {
     setActiveCity(city);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (flashCardRef.current) {
+      flashCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   }, []);
 
   // Clicking ANY point on the real-time spinning 3D Earth!
   const handlePickEarthLocation = useCallback(
     async (lat, lon) => {
+      const seq = ++pickSeqRef.current;
       showToast('info', `Fetching live air quality at ${lat.toFixed(2)}°, ${lon.toFixed(2)}°...`);
       const resolved = await reverseGeocode(lat, lon);
+      if (seq !== pickSeqRef.current) return;
       setActiveCity(resolved);
+      if (flashCardRef.current) {
+        flashCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
       showToast('success', `Locked on ${resolved.name}${resolved.country ? `, ${resolved.country}` : ''}`);
     },
     [showToast]
@@ -235,9 +273,17 @@ export default function App() {
   const handleShare = async () => {
     const shareText = `${activeCity.name} AQI: ${aqiResult.value} (${aqiResult.category.label}) — AeroPulse Live 3D AQI`;
     try {
-      const shareUrl = `${window.location.origin}${window.location.pathname}`;
+      const isKnown = IMPORTANT_PLACES.some((p) => p.id === activeCity.id);
+      const shareUrl = isKnown
+        ? `${window.location.origin}${window.location.pathname}?city=${encodeURIComponent(activeCity.id)}`
+        : `${window.location.origin}${window.location.pathname}`;
       await navigator.clipboard.writeText(`${shareText} — ${shareUrl}`);
-      showToast('success', 'Copied live AQI summary & link to clipboard!');
+      showToast(
+        'success',
+        isKnown
+          ? 'Copied live AQI summary & direct city link!'
+          : 'Copied AQI summary & app link (featured cities link directly).'
+      );
     } catch {
       showToast('info', shareText);
     }
@@ -283,7 +329,7 @@ export default function App() {
 
       {/* Toast feedback */}
       {toast && (
-        <div className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-cyan-400/40 bg-slate-950/90 px-4 py-2 text-xs font-bold text-white shadow-2xl backdrop-blur-xl">
+        <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-cyan-400/40 bg-slate-950/90 px-4 py-2 text-xs font-bold text-white shadow-2xl backdrop-blur-xl">
           {toast.type === 'warn' ? (
             <AlertCircle className="h-4 w-4 text-amber-400" />
           ) : (
@@ -324,24 +370,26 @@ export default function App() {
         )}
 
         {/* MIDDLE OVERLAPPING aqi.in-STYLE FLASH CARD with 19 Animated Scenes + 3D Mascot + Local Cultural Skyline */}
-        {loading && !data ? (
-          <div className="relative z-20 mx-auto -mt-20 h-[360px] w-full max-w-[1160px] animate-pulse rounded-[2.5rem] bg-slate-800/70 px-6 sm:-mt-28" />
-        ) : (
-          <AqiFlashCard
-            city={activeCity}
-            data={data}
-            aqiResult={aqiResult}
-            standard={standard}
-            tempUnit={tempUnit}
-            isPinned={isPinned}
-            onTogglePin={handleTogglePin}
-            onLocateMe={handleUseLocation}
-            locating={locating}
-            onRefresh={() => loadCity(activeCity, true)}
-            refreshing={refreshing}
-            onShare={handleShare}
-          />
-        )}
+        <div ref={flashCardRef}>
+          {loading && !data ? (
+            <div className="relative z-20 mx-auto -mt-20 h-[360px] w-full max-w-[1160px] animate-pulse rounded-[2.5rem] bg-slate-800/70 px-6 sm:-mt-28" />
+          ) : (
+            <AqiFlashCard
+              city={activeCity}
+              data={data}
+              aqiResult={aqiResult}
+              standard={standard}
+              tempUnit={tempUnit}
+              isPinned={isPinned}
+              onTogglePin={handleTogglePin}
+              onLocateMe={handleUseLocation}
+              locating={locating}
+              onRefresh={() => loadCity(activeCity, true)}
+              refreshing={refreshing}
+              onShare={handleShare}
+            />
+          )}
+        </div>
 
         {/* HORIZONTAL "ASK AI" BAR right below the Earth + Flash Card */}
         <AskAiBar
@@ -378,12 +426,16 @@ export default function App() {
 
           <AdvisoryStrip aqiValue={aqiResult.value} standard={standard} />
 
-          <ForecastSection
-            hourly={data?.hourly}
-            observationTime={data?.observationTime}
-            standard={standard}
-            darkMode={darkMode}
-          />
+          <Suspense
+            fallback={<div className="h-72 animate-pulse rounded-3xl bg-white/60 dark:bg-[#051a2a]/60" />}
+          >
+            <ForecastSection
+              hourly={data?.hourly}
+              observationTime={data?.observationTime}
+              standard={standard}
+              darkMode={darkMode}
+            />
+          </Suspense>
 
           <HealthGuidance aqiValue={aqiResult.value} standard={standard} />
 
@@ -391,40 +443,57 @@ export default function App() {
         </div>
       </main>
 
-      <footer className="border-t border-slate-200/70 bg-white/50 py-5 dark:border-cyan-500/15 dark:bg-[#01111d]/70">
+      <footer className="border-t border-slate-200/70 bg-white/50 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 dark:border-cyan-500/15 dark:bg-[#01111d]/70">
         <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-2 px-4 text-xs text-slate-500 dark:text-cyan-200/55 sm:px-6">
           <span>
             <strong className="font-bold text-slate-700 dark:text-white">AeroPulse</strong> — Interactive 3D Real-Time Air Quality Earth
           </span>
-          <span>Live data via Open-Meteo • 19 Animated Situation Scenes • Powered by Gemini AI proxy</span>
+          <span>Live data via Open-Meteo (Copernicus CAMS) • AI Safety Advisor</span>
         </div>
       </footer>
 
-      <PollutantModal
-        pollutant={selectedPollutant}
-        value={selectedPollutant ? data?.current?.[selectedPollutant.key] : null}
-        subIndex={selectedPollutant ? aqiResult.subIndices?.[selectedPollutant.key] : null}
-        hourly24={hourly24}
-        standard={standard}
-        darkMode={darkMode}
-        onClose={() => setSelectedPollutant(null)}
-      />
+      {selectedPollutant && (
+        <Suspense fallback={null}>
+          <PollutantModal
+            pollutant={selectedPollutant}
+            value={selectedPollutant ? data?.current?.[selectedPollutant.key] : null}
+            subIndex={selectedPollutant ? aqiResult.subIndices?.[selectedPollutant.key] : null}
+            hourly24={hourly24}
+            standard={standard}
+            darkMode={darkMode}
+            onClose={() => setSelectedPollutant(null)}
+          />
+        </Suspense>
+      )}
 
-      <SettingsDrawer
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        standard={standard}
-        onStandardChange={setStandard}
-        displayMode={displayMode}
-        onDisplayModeChange={setDisplayMode}
-        tempUnit={tempUnit}
-        onTempUnitChange={setTempUnit}
-        darkMode={darkMode}
-        onToggleTheme={() => setDarkMode((d) => !d)}
-        onResetPinned={() =>
-          setPinnedIds(['kolkata-in', 'delhi-in', 'mumbai-in', 'london-gb', 'tokyo-jp'])
-        }
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsDrawer
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            standard={standard}
+            onStandardChange={setStandard}
+            displayMode={displayMode}
+            onDisplayModeChange={setDisplayMode}
+            tempUnit={tempUnit}
+            onTempUnitChange={setTempUnit}
+            darkMode={darkMode}
+            onToggleTheme={() => setDarkMode((d) => !d)}
+            onResetPinned={() =>
+              setPinnedIds(['kolkata-in', 'delhi-in', 'mumbai-in', 'london-gb', 'tokyo-jp'])
+            }
+            onClearLocation={() => {
+              try {
+                localStorage.removeItem(STORAGE_KEYS.lastCity);
+              } catch {
+                // ignore
+              }
+              setActiveCity(IMPORTANT_PLACES[0]);
+              showToast('info', 'Saved location cleared');
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
